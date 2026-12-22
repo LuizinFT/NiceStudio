@@ -1,16 +1,17 @@
 NiceStudio — Linux / Vinegar
-Versão do launcher: 1.0.3
+Versão do launcher: 1.0.4
 
 PACOTE VALIDADO
-- O executável NiceStudio é compilado em um runner Ubuntu x86_64 pelo GitHub Actions.
+- O launcher Rust é compilado como binário estático x86_64-musl; ele não depende da glibc da distribuição.
 - O binário incorpora o módulo Python nicestudio_vinegar.py e o extrai automaticamente para ~/.cache/nicestudio-vinegar/embedded/.
-- O companion usa Python 3 do sistema. A interface gráfica requer Tkinter.
-- O pipeline Linux verifica a sintaxe Python, executa os comandos de diagnóstico, confirma a janela real com Xvfb e testa o atalho instalado a partir do ZIP extraído.
+- O companion usa Python 3 do sistema. A interface gráfica requer Tkinter e as bibliotecas gráficas fornecidas pela distribuição.
+- O pipeline Linux executa testes unitários Python e Rust, verifica o ELF estático, valida os scripts shell, abre a interface em Xvfb 800x600 e testa o atalho instalado a partir do ZIP extraído.
 
 REQUISITOS
 - Linux x86_64.
 - Python 3.
 - Tkinter para a interface gráfica (o launcher verifica e tenta instalar com autorização administrativa).
+- Sessão gráfica X11 ou XWayland para a interface Tkinter.
 - Roblox Studio instalado em um prefixo Wine/Vinegar para aplicar temas ou iniciar o Studio.
 
 COMO INICIAR
@@ -27,7 +28,10 @@ PACOTES TKINTER COMUNS
 - Fedora e derivados: sudo dnf install python3-tkinter
 - Arch e derivados: sudo pacman -S tk
 - openSUSE: sudo zypper install python3-tk
-- Alpine: sudo apk add py3-tkinter tcl tk
+- Alpine: sudo apk add python3-tkinter tcl tk
+
+DISTRIBUIÇÕES
+O launcher Rust é estático e não exige uma versão específica da glibc. O companion Python usa o Python 3 e as bibliotecas Tk/Tcl fornecidas pelo sistema; portanto, esses pacotes continuam sendo dependências da distribuição. Vinegar é distribuído oficialmente em Flatpak e também possui pacotes comunitários para algumas distribuições.
 
 DIAGNÓSTICO
 - ./NiceStudio --help

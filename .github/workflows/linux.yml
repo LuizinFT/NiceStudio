@@ -22,29 +22,61 @@ jobs:
       - name: Install Linux GUI test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3 python3-tk xvfb xauth xdotool zip desktop-file-utils libglib2.0-bin
+          sudo apt-get install -y python3 python3-tk xvfb xauth xdotool zip desktop-file-utils libglib2.0-bin musl-tools binutils
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: x86_64-unknown-linux-gnu
+          targets: x86_64-unknown-linux-musl
 
       - name: Check Python companion syntax
-        run: python3 -m py_compile Linux/nicestudio_vinegar.py
+        run: python3 -m py_compile Linux/nicestudio_vinegar.py Linux/tests/test_nicestudio_vinegar.py
 
-      - name: Validate desktop installer
-        run: sh -n Linux/install-desktop.sh
+      - name: Run Linux companion unit tests
+        run: python3 -m unittest discover -s Linux/tests -v
+
+      - name: Validate Linux shell launchers
+        run: |
+          sh -n Linux/NiceStudio-Linux.sh
+          sh -n Linux/install-desktop.sh
 
       - name: Test Tkinter with a virtual display
         run: xvfb-run -a python3 -c 'import tkinter as tk; root = tk.Tk(); root.title("NiceStudio smoke test"); root.after(1500, root.destroy); root.mainloop(); print("Tkinter GUI smoke test passed")'
 
-      - name: Build native Linux launcher
-        run: cargo build --release --target x86_64-unknown-linux-gnu --manifest-path Linux/rust-launcher/Cargo.toml
+      - name: Test Rust launcher routing
+        run: cargo test --manifest-path Linux/rust-launcher/Cargo.toml
 
-      - name: Test launcher CLI
+      - name: Build static musl Linux launcher
+        run: cargo build --release --target x86_64-unknown-linux-musl --manifest-path Linux/rust-launcher/Cargo.toml
+
+      - name: Verify static Linux ELF
+        shell: bash
         run: |
-          ./Linux/rust-launcher/target/x86_64-unknown-linux-gnu/release/NiceStudio --help
-          ./Linux/rust-launcher/target/x86_64-unknown-linux-gnu/release/NiceStudio --detect-vinegar
+          set -euo pipefail
+          binary="Linux/rust-launcher/target/x86_64-unknown-linux-musl/release/NiceStudio"
+          readelf -h "$binary" | grep -E 'Class:|Machine:'
+          if readelf -l "$binary" | grep -q 'INTERP' || readelf -d "$binary" 2>/dev/null | grep -q 'NEEDED'; then
+            echo "::error title=Linux launcher is not statically linked::Unexpected dynamic ELF dependency."
+            exit 1
+          fi
+          echo "Static musl ELF verified (no interpreter or NEEDED libraries)."
+
+      - name: Test launcher CLI and Python fallback
+        shell: bash
+        run: |
+          set -euo pipefail
+          binary="Linux/rust-launcher/target/x86_64-unknown-linux-musl/release/NiceStudio"
+          "$binary" --help
+          "$binary" --detect-vinegar
+          env PYTHON= "$binary" --detect-vinegar
+          fallback_root="$(mktemp -d)"
+          trap 'rm -rf "$fallback_root"' EXIT
+          fallback_dir="$fallback_root/fallback path"
+          mkdir -p "$fallback_dir"
+
+          install -m 0755 Linux/NiceStudio-Linux.sh "$fallback_dir/NiceStudio-Linux.sh"
+          install -m 0644 Linux/nicestudio_vinegar.py "$fallback_dir/nicestudio_vinegar.py"
+          "$fallback_dir/NiceStudio-Linux.sh" --help
 
       - name: Test actual GUI startup
         shell: bash
@@ -53,10 +85,10 @@ jobs:
           command -v xvfb-run
           command -v xauth
           command -v xdotool
-          xvfb-run -a sh -c '
+          xvfb-run -a -s "-screen 0 800x600x24" sh -c '
             set -eu
             log="$(mktemp)"
-            ./Linux/rust-launcher/target/x86_64-unknown-linux-gnu/release/NiceStudio --gui >"$log" 2>&1 &
+            ./Linux/rust-launcher/target/x86_64-unknown-linux-musl/release/NiceStudio --gui >"$log" 2>&1 &
             app_pid=$!
             cleanup() {
               kill "$app_pid" 2>/dev/null || true
@@ -92,7 +124,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist/NiceStudio-Linux-x86_64
-          install -m 0755 Linux/rust-launcher/target/x86_64-unknown-linux-gnu/release/NiceStudio dist/NiceStudio-Linux-x86_64/NiceStudio
+          install -m 0755 Linux/rust-launcher/target/x86_64-unknown-linux-musl/release/NiceStudio dist/NiceStudio-Linux-x86_64/NiceStudio
           install -m 0755 Linux/NiceStudio-Linux.sh dist/NiceStudio-Linux-x86_64/NiceStudio-Linux.sh
           install -m 0644 Linux/nicestudio_vinegar.py dist/NiceStudio-Linux-x86_64/nicestudio_vinegar.py
           install -m 0644 Linux/README-Linux.txt dist/NiceStudio-Linux-x86_64/README-Linux.txt
@@ -133,7 +165,7 @@ jobs:
           test -f "$desktop_entry"
           desktop-file-validate "$desktop_entry"
           export DESKTOP_ENTRY="$desktop_entry"
-          xvfb-run -a sh -c '
+          xvfb-run -a -s "-screen 0 800x600x24" sh -c '
             set -eu
             log="$(mktemp)"
             gio launch "$DESKTOP_ENTRY" >"$log" 2>&1 || {

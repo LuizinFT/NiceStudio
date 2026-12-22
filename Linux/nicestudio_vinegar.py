@@ -19,6 +19,7 @@ import re
 import shlex
 import shutil
 import signal
+import stat
 import struct
 import subprocess
 import sys
@@ -66,10 +67,18 @@ class NiceStudioError(RuntimeError):
 # --------------------------------------------------------------------------- config
 
 
+def _xdg_dir(variable: str, fallback: Path) -> Path:
+    """Return an absolute XDG directory, ignoring unset/empty/relative overrides."""
+    value = os.environ.get(variable, "")
+    if value.strip():
+        candidate = Path(value).expanduser()
+        if candidate.is_absolute():
+            return candidate
+    return Path(fallback).expanduser()
+
+
 def config_path() -> Path:
-    base = os.environ.get("XDG_CONFIG_HOME")
-    root = Path(base) if base else Path.home() / ".config"
-    return root / "nicestudio-vinegar" / "config.json"
+    return _xdg_dir("XDG_CONFIG_HOME", Path.home() / ".config") / "nicestudio-vinegar" / "config.json"
 
 
 def load_config() -> dict:
@@ -110,7 +119,7 @@ def data_roots() -> list[Path]:
     home = Path.home()
     roots.extend([
         home / ".var" / "app" / APP_ID / "data" / "vinegar",
-        Path(os.environ.get("XDG_DATA_HOME", home / ".local" / "share")) / "vinegar",
+        _xdg_dir("XDG_DATA_HOME", home / ".local" / "share") / "vinegar",
         home / ".local" / "share" / "vinegar",
     ])
     out: list[Path] = []
@@ -299,10 +308,20 @@ def launch_studio(custom_command: Optional[str] = None, wait_seconds: float = 0.
 
 
 def _newest(paths: list[Path]) -> Optional[Path]:
-    if not paths:
-        return None
-    return max(paths, key=lambda p: p.stat().st_mtime)
-
+    newest: Optional[Path] = None
+    newest_mtime = float("-inf")
+    for path in paths:
+        try:
+            if not path.is_file():
+                continue
+            modified = path.stat().st_mtime
+        except OSError:
+            # A Vinegar update can remove a version between discovery and stat().
+            continue
+        if modified > newest_mtime:
+            newest = path
+            newest_mtime = modified
+    return newest
 
 def locate_studio(prefix: Path) -> tuple[Path, Path]:
     """Return (RobloxStudioBeta.exe, Vinegar version directory)."""
@@ -431,12 +450,18 @@ def write_at(path: Path, offset: int, data: bytes) -> None:
 
 def atomic_write(path: Path, data: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        existing_mode = stat.S_IMODE(path.stat().st_mode)
+    except FileNotFoundError:
+        existing_mode = None
     fd, temp_name = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=str(path.parent))
     try:
         with os.fdopen(fd, "wb") as stream:
             stream.write(data)
             stream.flush()
             os.fsync(stream.fileno())
+        if existing_mode is not None:
+            os.chmod(temp_name, existing_mode)
         os.replace(temp_name, path)
     except Exception:
         try:
@@ -448,7 +473,7 @@ def atomic_write(path: Path, data: bytes) -> None:
 
 def state_path(prefix: Path, version_dir: Path) -> Path:
     digest = hashlib.sha256(str(prefix.resolve()).encode("utf-8")).hexdigest()[:16]
-    state_home = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local" / "state"))
+    state_home = _xdg_dir("XDG_STATE_HOME", Path.home() / ".local" / "state")
     return state_home / "nicestudio-vinegar" / digest / version_dir.name / "state.json"
 
 
@@ -704,26 +729,41 @@ def _read_total_cpu() -> tuple[int, int]:
     return sum(values), idle
 
 
-def _read_cpu_ticks(pid: int) -> Optional[int]:
-    try:
-        raw = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return None
+def _parse_proc_stat(raw: str) -> Optional[tuple[int, str]]:
+    """Parse Linux /proc/<pid>/stat without assuming the comm field has no spaces."""
     end = raw.rfind(")")
     if end < 0:
         return None
     fields = raw[end + 2:].split()
     if len(fields) < 13:
         return None
-    # field 3 = state (fields[0]); utime = field 14 (fields[11]); stime = field 15 (fields[12])
     try:
-        return int(fields[11]) + int(fields[12])
+        ticks = int(fields[11]) + int(fields[12])
     except ValueError:
         return None
+    return ticks, fields[0]
+
+
+def _read_process_stats(pid: int) -> Optional[tuple[int, str]]:
+    try:
+        raw = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    return _parse_proc_stat(raw)
+
+
+def _should_throttle(delta_total: int, used: int, allowed: float) -> bool:
+    # A failed /proc/stat sample must never be interpreted as zero CPU allowance.
+    return delta_total > 0 and used > 0 and used > allowed
+
+
+def _process_can_be_stopped(state: str) -> bool:
+    # Do not resume processes that were already stopped by the user or a debugger.
+    return state not in ("T", "t", "Z", "X", "x")
 
 
 def _cpu_cap_lock_path() -> Path:
-    state_home = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local" / "state"))
+    state_home = _xdg_dir("XDG_STATE_HOME", Path.home() / ".local" / "state")
     return state_home / "nicestudio-vinegar" / "cpu-cap.lock"
 
 
@@ -769,10 +809,11 @@ def cpu_cap_loop(limit_percent: float = CPU_LIMIT_DEFAULT, interval: float = 0.1
             current_total, _ = _read_total_cpu()
             pids = studio_pids()
             current: dict[int, int] = {}
+            process_states: dict[int, str] = {}
             for pid in pids:
-                ticks = _read_cpu_ticks(pid)
-                if ticks is not None:
-                    current[pid] = ticks
+                sample = _read_process_stats(pid)
+                if sample is not None:
+                    current[pid], process_states[pid] = sample
             delta_total = max(0, current_total - prev_total)
             allowed = delta_total * (limit_percent / 100.0)
             used = 0
@@ -786,10 +827,12 @@ def cpu_cap_loop(limit_percent: float = CPU_LIMIT_DEFAULT, interval: float = 0.1
                     stopped.discard(pid)
 
             stop_sec = 0.0
-            if used > allowed and used > 0:
+            if _should_throttle(delta_total, used, allowed):
                 fraction = max(0.0, min(0.95, 1.0 - (allowed / float(used))))
                 stop_sec = interval * fraction
                 for pid in sorted(current):
+                    if not _process_can_be_stopped(process_states.get(pid, "T")):
+                        continue
                     try:
                         os.kill(pid, signal.SIGSTOP)
                         stopped.add(pid)
@@ -962,6 +1005,29 @@ def _replace_qfont_family(xml: str, family: str) -> str:
     return Q_FONT_RE.sub(repl, xml)
 
 
+def _load_font_manifest(manifest_path: Path) -> dict:
+    manifest: dict = {"Format": "NiceStudioVinegarFonts/1", "files": [], "global_settings": []}
+    if not manifest_path.is_file():
+        return manifest
+    try:
+        existing = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        raise NiceStudioError(
+            "O manifesto de backup de fontes esta invalido. O backup foi preservado; "
+            "nao vou aplicar outra fonte ate que ele seja recuperado."
+        ) from exc
+    if not isinstance(existing, dict) or existing.get("Format") != "NiceStudioVinegarFonts/1":
+        raise NiceStudioError("Formato de backup de fontes desconhecido. O backup foi preservado.")
+    for key in ("files", "global_settings"):
+        values = existing.get(key, [])
+        if not isinstance(values, list) or any(not isinstance(item, str) or not item for item in values):
+            raise NiceStudioError(f"A lista {key} do backup de fontes esta invalida. O backup foi preservado.")
+        manifest[key] = list(dict.fromkeys(values))
+    for key in ("family", "source_file", "applied_utc"):
+        if key in existing:
+            manifest[key] = existing[key]
+    return manifest
+
 def apply_font(prefix: Path, font_file: Path, family: Optional[str] = None) -> str:
     """Replace Studio's Builder/Fira font files with the given TTF/OTF and update QFont prefs."""
     if running_studio():
@@ -991,15 +1057,7 @@ def apply_font(prefix: Path, font_file: Path, family: Optional[str] = None) -> s
     state_dir = state_path(prefix, version_dir).parent
     backup_dir = state_dir / "fonts-backup"
     manifest_path = backup_dir / "manifest.json"
-    manifest: dict = {"Format": "NiceStudioVinegarFonts/1", "files": [], "global_settings": []}
-    if manifest_path.is_file():
-        try:
-            old = json.loads(manifest_path.read_text(encoding="utf-8"))
-            if isinstance(old, dict):
-                manifest["files"] = list(old.get("files") or [])
-                manifest["global_settings"] = list(old.get("global_settings") or [])
-        except Exception:
-            pass
+    manifest = _load_font_manifest(manifest_path)
 
     replaced = 0
     failed: list[str] = []
@@ -1056,6 +1114,21 @@ def apply_font(prefix: Path, font_file: Path, family: Optional[str] = None) -> s
     return message
 
 
+def _safe_manifest_child(root: Path, relative: str) -> Path:
+    if not isinstance(relative, str) or not relative.strip() or "\\" in relative:
+        raise NiceStudioError("O manifesto de backup contem um caminho invalido.")
+    child = Path(relative)
+    if child.is_absolute() or any(part in ("", ".", "..") for part in child.parts):
+        raise NiceStudioError("O manifesto de backup contem um caminho fora da pasta permitida.")
+    resolved_root = root.resolve()
+    resolved_child = (resolved_root / child).resolve()
+    try:
+        resolved_child.relative_to(resolved_root)
+    except ValueError as exc:
+        raise NiceStudioError("O manifesto tenta acessar arquivos fora da pasta permitida.") from exc
+    return resolved_child
+
+
 def restore_fonts(prefix: Path) -> str:
     if running_studio():
         raise NiceStudioError("Feche o Roblox Studio antes de restaurar as fontes.")
@@ -1065,29 +1138,46 @@ def restore_fonts(prefix: Path) -> str:
     backup_dir = state_dir / "fonts-backup"
     manifest_path = backup_dir / "manifest.json"
     if not manifest_path.is_file():
-        raise NiceStudioError("Não existe backup de fontes do NiceStudio para esta versão do Studio.")
+        raise NiceStudioError("Nao existe backup de fontes do NiceStudio para esta versao do Studio.")
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     except Exception as exc:
-        raise NiceStudioError("O manifesto de backup de fontes está inválido.") from exc
-    restored = 0
-    for rel in manifest.get("files", []):
-        backup_file = backup_dir / "version" / rel
-        target = version_dir / rel
-        if backup_file.is_file():
-            atomic_write(target, backup_file.read_bytes())
-            restored += 1
-    global_restored = 0
-    for rel in manifest.get("global_settings", []):
-        backup_file = backup_dir / "prefix" / rel
-        target = prefix / "drive_c" / rel
-        if backup_file.is_file():
-            atomic_write(target, backup_file.read_bytes())
-            global_restored += 1
-    shutil.rmtree(backup_dir, ignore_errors=True)
-    suffix = f" + {global_restored} preferência(s) de fonte" if global_restored else ""
-    return f"Fontes originais do Roblox Studio restauradas ({restored} arquivo(s) de fonte{suffix})."
+        raise NiceStudioError("O manifesto de backup de fontes esta invalido.") from exc
+    if not isinstance(manifest, dict) or manifest.get("Format") != "NiceStudioVinegarFonts/1":
+        raise NiceStudioError("O manifesto de backup de fontes esta invalido.")
+    files = manifest.get("files", [])
+    global_files = manifest.get("global_settings", [])
+    if not isinstance(files, list) or not isinstance(global_files, list):
+        raise NiceStudioError("A lista de arquivos no manifesto de backup esta invalida.")
+    if not files and not global_files:
+        raise NiceStudioError("O backup nao contem arquivos de fonte para restaurar.")
 
+    # Validate every path and backup before changing anything or deleting the backup.
+    plan: list[tuple[Path, Path]] = []
+    version_backup_root = backup_dir / "version"
+    prefix_backup_root = backup_dir / "prefix"
+    drive_c = prefix / "drive_c"
+    for rel in files:
+        backup_file = _safe_manifest_child(version_backup_root, rel)
+        target = _safe_manifest_child(version_dir, rel)
+        if not backup_file.is_file():
+            raise NiceStudioError(f"Backup de fonte ausente: {rel}. Nenhum arquivo foi alterado.")
+        plan.append((backup_file, target))
+    for rel in global_files:
+        backup_file = _safe_manifest_child(prefix_backup_root, rel)
+        target = _safe_manifest_child(drive_c, rel)
+        if not backup_file.is_file():
+            raise NiceStudioError(f"Backup de preferencias ausente: {rel}. Nenhum arquivo foi alterado.")
+        plan.append((backup_file, target))
+
+    restored = len(files)
+    global_restored = len(global_files)
+    for backup_file, target in plan:
+        atomic_write(target, backup_file.read_bytes())
+    # Keep the full backup if any previous step fails; delete only after success.
+    shutil.rmtree(backup_dir)
+    suffix = f" + {global_restored} preferencia(s) de fonte" if global_restored else ""
+    return f"Fontes originais do Roblox Studio restauradas ({restored} arquivo(s) de fonte{suffix})."
 
 def describe_applied_font(prefix: Optional[Path]) -> str:
     if prefix is None:
@@ -1109,6 +1199,14 @@ def describe_applied_font(prefix: Optional[Path]) -> str:
 # --------------------------------------------------------------------------- GUI
 
 
+def _window_size(screen_width: int, screen_height: int) -> tuple[int, int]:
+    """Keep the Linux GUI within smaller laptop and virtual-display resolutions."""
+    return (
+        max(420, min(780, screen_width - 40)),
+        max(400, min(660, screen_height - 80)),
+    )
+
+
 def gui() -> None:
     try:
         import tkinter as tk
@@ -1124,8 +1222,12 @@ def gui() -> None:
     # "Too early to create variable: no default root window".
     root = tk.Tk()
     root.title("NiceStudio · Vinegar para Linux")
-    root.geometry("780x660")
-    root.minsize(680, 600)
+    screen_width = root.winfo_screenwidth()
+    screen_height = root.winfo_screenheight()
+    window_width, window_height = _window_size(screen_width, screen_height)
+    wrap_length = max(360, window_width - 60)
+    root.geometry(f"{window_width}x{window_height}")
+    root.minsize(min(680, window_width), min(520, window_height))
 
     cfg = load_config()
     language_var = tk.StringVar(value="日本語" if cfg.get("Language") == "ja" else "Português")
@@ -1182,7 +1284,7 @@ def gui() -> None:
     tk.Label(
         header,
         text="Companheiro Linux: aplica temas e cores de scripts, limita a CPU do Studio a 20% e troca as fontes do Roblox Studio.",
-        wraplength=720, justify="left",
+        wraplength=wrap_length, justify="left",
     ).pack(anchor="w", pady=(4, 0))
 
     language_row = tk.Frame(header)
@@ -1244,7 +1346,7 @@ def gui() -> None:
         text="O pacote já inclui as cores do editor de scripts (Presets) e os temas escuro/claro. "
              "Feche o Roblox Studio antes de aplicar ou restaurar. Toolbox, Terrain, Asset Manager e "
              "notificações que dependem de módulos próprios podem manter as cores originais.",
-        wraplength=700, justify="left", anchor="w",
+        wraplength=wrap_length, justify="left", anchor="w",
     ).pack(fill="x", pady=(4, 0))
 
     # ---------------- tab: launch + CPU ----------------
@@ -1262,7 +1364,7 @@ def gui() -> None:
     tk.Button(lrow, text="Detectar", command=detect_clicked).pack(side="left", padx=(8, 0))
     tk.Label(
         start_tab, textvariable=detected_var, justify="left", anchor="w", relief="groove", padx=8, pady=6,
-        wraplength=690,
+        wraplength=wrap_length,
     ).pack(fill="x", pady=(0, 10))
 
     crow = tk.Frame(start_tab)
@@ -1347,7 +1449,7 @@ def gui() -> None:
         start_tab,
         text="O limite usa amostragem de /proc e pausas SIGSTOP/SIGCONT a cada 100 ms. "
              "Ele só vale enquanto este utilitário estiver aberto (ou com --cpu-cap em execução).",
-        wraplength=700, justify="left", anchor="w",
+        wraplength=wrap_length, justify="left", anchor="w",
     ).pack(fill="x", pady=(8, 0))
 
     # ---------------- tab: fonts ----------------
@@ -1387,14 +1489,14 @@ def gui() -> None:
         command=lambda: action(lambda: (font_status_var.set(restore_fonts(prefix_or_error())) or font_status_var.get())),
     ).pack(side="left")
 
-    tk.Label(font_tab, textvariable=font_status_var, wraplength=700, justify="left", anchor="w",
+    tk.Label(font_tab, textvariable=font_status_var, wraplength=wrap_length, justify="left", anchor="w",
              relief="groove", padx=8, pady=6).pack(fill="x", pady=(4, 8))
     tk.Label(
         font_tab,
         text="O NiceStudio substitui os arquivos BuilderSans, BuilderMono, BuilderExtended e FiraMono "
              "das pastas StudioFonts e content/fonts do Studio pela fonte escolhida e atualiza os QFont "
              "do GlobalSettings_13.xml. Os originais ficam guardados para restauração. Feche o Roblox Studio antes.",
-        wraplength=700, justify="left", anchor="w",
+        wraplength=wrap_length, justify="left", anchor="w",
     ).pack(fill="x", pady=(0, 0))
 
     # ---------------- status bar + close ----------------

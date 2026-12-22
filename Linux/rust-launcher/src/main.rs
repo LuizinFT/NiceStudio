@@ -1,5 +1,5 @@
 use std::env;
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::PathBuf;
 use std::process::{Command, ExitCode, Stdio};
@@ -47,35 +47,40 @@ fn is_root() -> bool {
         .unwrap_or(false)
 }
 
-fn tkinter_install_plan() -> Option<(&'static str, &'static str)> {
-    if command_exists("apt-get") {
-        Some((
+fn tkinter_install_plan_for(manager: &str) -> Option<(&'static str, &'static str)> {
+    match manager {
+        "apt-get" => Some((
             "apt-get update && apt-get install -y python3-tk",
             "sudo apt-get update && sudo apt-get install -y python3-tk",
-        ))
-    } else if command_exists("dnf") {
-        Some((
+        )),
+        "dnf" => Some((
             "dnf install -y python3-tkinter",
             "sudo dnf install -y python3-tkinter",
-        ))
-    } else if command_exists("pacman") {
-        Some((
+        )),
+        "pacman" => Some((
             "pacman -S --needed --noconfirm tk",
             "sudo pacman -S --needed tk",
-        ))
-    } else if command_exists("zypper") {
-        Some((
+        )),
+        "zypper" => Some((
             "zypper --non-interactive install python3-tk",
             "sudo zypper install python3-tk",
-        ))
-    } else if command_exists("apk") {
-        Some((
-            "apk add py3-tkinter tcl tk",
-            "sudo apk add py3-tkinter tcl tk",
-        ))
-    } else {
-        None
+        )),
+        // Alpine's current package is python3-tkinter (not py3-tkinter).
+        "apk" => Some((
+            "apk add python3-tkinter tcl tk",
+            "sudo apk add python3-tkinter tcl tk",
+        )),
+        _ => None,
     }
+}
+
+fn tkinter_install_plan() -> Option<(&'static str, &'static str)> {
+    for manager in ["apt-get", "dnf", "pacman", "zypper", "apk"] {
+        if command_exists(manager) {
+            return tkinter_install_plan_for(manager);
+        }
+    }
+    None
 }
 
 fn ensure_tkinter(python: &str) -> Result<(), String> {
@@ -171,21 +176,35 @@ fn cache_script_path() -> Result<PathBuf, String> {
     Ok(script_path)
 }
 
+fn python_command_from(value: Option<String>) -> String {
+    value
+        .filter(|candidate| !candidate.trim().is_empty())
+        .unwrap_or_else(|| "python3".to_string())
+}
+
 fn python_command() -> String {
-    env::var("PYTHON").unwrap_or_else(|_| "python3".to_string())
+    python_command_from(env::var("PYTHON").ok())
+}
+
+fn is_help_request(arguments: &[OsString]) -> bool {
+    arguments
+        .iter()
+        .any(|arg| arg == OsStr::new("--help") || arg == OsStr::new("-h"))
+}
+
+fn requests_gui(arguments: &[OsString]) -> bool {
+    let exits_before_gui = arguments
+        .iter()
+        .any(|arg| arg == OsStr::new("--detect-vinegar") || arg == OsStr::new("--cpu-cap"));
+    !exits_before_gui
+        && (arguments.is_empty() || arguments.iter().any(|arg| arg == OsStr::new("--gui")))
 }
 
 fn run() -> Result<i32, String> {
     let python = python_command();
     let arguments: Vec<_> = env::args_os().skip(1).collect();
-    let shows_help = arguments
-        .iter()
-        .any(|arg| arg == OsStr::new("--help") || arg == OsStr::new("-h"));
-    let exits_before_gui = arguments
-        .iter()
-        .any(|arg| arg == OsStr::new("--detect-vinegar") || arg == OsStr::new("--cpu-cap"));
-    let opens_gui = !exits_before_gui
-        && (arguments.is_empty() || arguments.iter().any(|arg| arg == OsStr::new("--gui")));
+    let shows_help = is_help_request(&arguments);
+    let opens_gui = requests_gui(&arguments);
 
     let probe = Command::new(&python)
         .args(["-c", "import sys; print(sys.version.split()[0])"])
@@ -230,5 +249,68 @@ fn main() -> ExitCode {
             eprintln!("NiceStudio: {message}");
             ExitCode::from(1)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(values: &[&str]) -> Vec<OsString> {
+        values.iter().map(|value| OsString::from(*value)).collect()
+    }
+
+    #[test]
+    fn tkinter_package_names_match_supported_linux_distributions() {
+        let cases = [
+            ("apt-get", "python3-tk", "python3-tk"),
+            ("dnf", "python3-tkinter", "python3-tkinter"),
+            ("pacman", "tk", "tk"),
+            ("zypper", "python3-tk", "python3-tk"),
+            ("apk", "python3-tkinter", "python3-tkinter"),
+        ];
+        for (manager, package, manual_package) in cases {
+            let (install, manual) = tkinter_install_plan_for(manager)
+                .unwrap_or_else(|| panic!("missing plan for {manager}"));
+            assert!(
+                install.contains(package),
+                "{manager} install command should include {package}"
+            );
+            assert!(
+                manual.contains(manual_package),
+                "{manager} manual command should include {manual_package}"
+            );
+        }
+        assert!(tkinter_install_plan_for("unknown").is_none());
+    }
+    #[test]
+    fn gui_opens_without_arguments_and_with_gui_flag() {
+        assert!(requests_gui(&[]));
+        assert!(requests_gui(&args(&["--gui"])));
+    }
+
+    #[test]
+    fn diagnostic_and_maintenance_commands_do_not_request_gui() {
+        assert!(!requests_gui(&args(&["--detect-vinegar"])));
+        assert!(!requests_gui(&args(&["--cpu-cap"])));
+        assert!(!requests_gui(&args(&["--apply", "--package", "theme.zip"])));
+        assert!(!requests_gui(&args(&["--restore"])));
+    }
+
+    #[test]
+    fn empty_python_override_falls_back_to_system_python() {
+        assert_eq!(python_command_from(None), "python3");
+        assert_eq!(python_command_from(Some(String::new())), "python3");
+        assert_eq!(python_command_from(Some("   ".to_string())), "python3");
+        assert_eq!(
+            python_command_from(Some("python3.12".to_string())),
+            "python3.12"
+        );
+    }
+    #[test]
+    fn help_never_requires_a_gui() {
+        assert!(is_help_request(&args(&["--help"])));
+        assert!(is_help_request(&args(&["-h"])));
+        assert!(!requests_gui(&args(&["--help"])));
     }
 }
