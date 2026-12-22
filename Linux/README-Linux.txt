@@ -1,5 +1,5 @@
 NiceStudio — Linux / Vinegar
-Versão do launcher: 1.0.1
+Versão do launcher: 1.0.2
 
 PACOTE VALIDADO
 - O executável NiceStudio é compilado em um runner Ubuntu x86_64 pelo GitHub Actions.

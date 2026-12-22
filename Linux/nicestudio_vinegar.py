@@ -1119,12 +1119,16 @@ def gui() -> None:
             "Você também pode usar o modo de terminal (--help)."
         ) from exc
 
-    cfg = load_config()
-    language_var = tk.StringVar(value="日本語" if cfg.get("Language") == "ja" else "Português")
+    # Tkinter variables require a default root window. Create Tk before
+    # constructing StringVar/BooleanVar, otherwise Linux exits with:
+    # "Too early to create variable: no default root window".
     root = tk.Tk()
     root.title("NiceStudio · Vinegar para Linux")
     root.geometry("780x660")
     root.minsize(680, 600)
+
+    cfg = load_config()
+    language_var = tk.StringVar(value="日本語" if cfg.get("Language") == "ja" else "Português")
 
     prefix_var = tk.StringVar(value=str(cfg.get("Prefix") or detect_prefix() or ""))
     package_var = tk.StringVar(value=str(cfg.get("LastPackage") or ""))

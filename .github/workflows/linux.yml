@@ -22,7 +22,7 @@ jobs:
       - name: Install Linux GUI test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3 python3-tk xvfb xauth zip desktop-file-utils
+          sudo apt-get install -y python3 python3-tk xvfb xauth xdotool zip desktop-file-utils
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -52,22 +52,71 @@ jobs:
           set -euo pipefail
           command -v xvfb-run
           command -v xauth
-          xvfb-run -a sh -c 'test -n "$DISPLAY" && echo "Virtual display ready: $DISPLAY"'
-          set +e
-          timeout --signal=TERM 8s xvfb-run -a ./Linux/rust-launcher/target/x86_64-unknown-linux-gnu/release/NiceStudio --gui > gui-smoke.log 2>&1
-          result=$?
-          set -e
-          cat gui-smoke.log
-          if [ "$result" -ne 124 ]; then
-            details="$(tr '\n' ' ' < gui-smoke.log)"
-            echo "::error title=NiceStudio GUI startup failed::exit=$result $details"
+          command -v xdotool
+          xvfb-run -a sh -c '
+            set -eu
+            log="$(mktemp)"
+            ./Linux/rust-launcher/target/x86_64-unknown-linux-gnu/release/NiceStudio --gui >"$log" 2>&1 &
+            app_pid=$!
+            cleanup() {
+              kill "$app_pid" 2>/dev/null || true
+              wait "$app_pid" 2>/dev/null || true
+              rm -f "$log"
+            }
+            trap cleanup EXIT
+            for attempt in $(seq 1 40); do
+              if ! kill -0 "$app_pid" 2>/dev/null; then
+                cat "$log"
+                echo "::error title=NiceStudio GUI exited before creating its window::"
+                exit 1
+              fi
+              window_id="$(xdotool search --onlyvisible --name NiceStudio 2>/dev/null | head -n 1 || true)"
+              if [ -n "$window_id" ]; then
+                window_title="$(xdotool getwindowname "$window_id")"
+                case "$window_title" in
+                  *NiceStudio*)
+                    echo "NiceStudio GUI window is visible: $window_title"
+                    cat "$log"
+                    exit 0
+                    ;;
+                esac
+              fi
+              sleep 0.25
+            done
+            cat "$log"
+            echo "::error title=NiceStudio GUI window was not visible after 10 seconds::"
             exit 1
-          fi
-          if grep -Eiq "Traceback|ModuleNotFoundError|ImportError|TclError|panic" gui-smoke.log; then
-            details="$(tr '\n' ' ' < gui-smoke.log)"
-            echo "::error title=NiceStudio GUI emitted an error::$details"
+          '
+
+      - name: Test desktop entry launches the real GUI
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v gio
+          xvfb-run -a sh -c '
+            set -eu
+            log="$(mktemp)"
+            gio launch "$GITHUB_WORKSPACE/Linux/NiceStudio.desktop" >"$log" 2>&1 || {
+              cat "$log"
+              echo "::error title=NiceStudio desktop entry could not be launched::"
+              exit 1
+            }
+            for attempt in $(seq 1 40); do
+              window_id="$(xdotool search --onlyvisible --name NiceStudio 2>/dev/null | head -n 1 || true)"
+              if [ -n "$window_id" ]; then
+                window_title="$(xdotool getwindowname "$window_id")"
+                echo "Desktop entry opened the NiceStudio window: $window_title"
+                xdotool windowclose "$window_id"
+                cat "$log"
+                rm -f "$log"
+                exit 0
+              fi
+              sleep 0.25
+            done
+            cat "$log"
+            echo "::error title=NiceStudio desktop entry did not create a visible window::"
             exit 1
-          fi
+          '
 
       - name: Package tested Linux release
         run: |
