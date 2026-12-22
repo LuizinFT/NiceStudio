@@ -22,7 +22,7 @@ jobs:
       - name: Install Linux GUI test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3 python3-tk xvfb zip
+          sudo apt-get install -y python3 python3-tk xvfb xauth zip
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -43,6 +43,10 @@ jobs:
       - name: Test actual GUI startup
         shell: bash
         run: |
+          set -euo pipefail
+          command -v xvfb-run
+          command -v xauth
+          xvfb-run -a sh -c 'test -n "$DISPLAY" && echo "Virtual display ready: $DISPLAY"'
           set +e
           timeout --signal=TERM 8s xvfb-run -a ./Linux/rust-launcher/target/x86_64-unknown-linux-gnu/release/NiceStudio --gui > gui-smoke.log 2>&1
           result=$?
