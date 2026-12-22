@@ -5,5 +5,5 @@ Name=NiceStudio
 Comment=Configurar temas e fontes do Roblox Studio pelo Vinegar
 Icon=applications-development
 Terminal=true
-Exec=sh -c "cd -- \"$(dirname -- \"$1\")\" && exec ./NiceStudio" NiceStudio %k
+Exec=sh -c "cd -- \"\\$(dirname -- \"\\$1\")\" && exec ./NiceStudio" NiceStudio %k
 Categories=Utility;Development;
