@@ -48,8 +48,8 @@ jobs:
           result=$?
           set -e
           cat gui-smoke.log
-          if [ "$result" -ne 124 ] && [ "$result" -ne 0 ]; then
-            echo "GUI failed to start (exit $result)"
+          if [ "$result" -ne 124 ]; then
+            echo "GUI did not remain open for the smoke-test window (exit $result)"
             exit 1
           fi
           if grep -Eiq "Traceback|ModuleNotFoundError|ImportError|TclError|panic" gui-smoke.log; then
@@ -65,8 +65,26 @@ jobs:
           install -m 0755 Linux/NiceStudio-Linux.sh dist/NiceStudio-Linux-x86_64/NiceStudio-Linux.sh
           install -m 0644 Linux/nicestudio_vinegar.py dist/NiceStudio-Linux-x86_64/nicestudio_vinegar.py
           install -m 0644 Linux/README-Linux.txt dist/NiceStudio-Linux-x86_64/README-Linux.txt
+          install -m 0755 Linux/NiceStudio.desktop dist/NiceStudio-Linux-x86_64/NiceStudio.desktop
           cd dist
           zip -r -9 NiceStudio-Linux-x86_64.zip NiceStudio-Linux-x86_64
+          python3 - <<'PY'
+          import stat
+          import zipfile
+
+          archive = zipfile.ZipFile("NiceStudio-Linux-x86_64.zip")
+          required = (
+              "NiceStudio-Linux-x86_64/NiceStudio",
+              "NiceStudio-Linux-x86_64/NiceStudio-Linux.sh",
+              "NiceStudio-Linux-x86_64/NiceStudio.desktop",
+          )
+          for name in required:
+              info = archive.getinfo(name)
+              mode = (info.external_attr >> 16) & 0xFFFF
+              if info.create_system != 3 or not (mode & stat.S_IXUSR):
+                  raise SystemExit(f"Missing Unix executable permission in ZIP: {name} (system={info.create_system}, mode={mode:o})")
+          print("ZIP Unix execute permissions verified.")
+          PY
           sha256sum NiceStudio-Linux-x86_64.zip > SHA256SUMS-Linux.txt
 
       - name: Upload tested Linux package

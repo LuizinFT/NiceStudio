@@ -14,13 +14,14 @@ REQUISITOS
 - Roblox Studio instalado em um prefixo Wine/Vinegar para aplicar temas ou iniciar o Studio.
 
 COMO INICIAR
-1. Extraia o ZIP inteiro para uma pasta.
-2. Abra um terminal nessa pasta e execute:
-   chmod +x NiceStudio NiceStudio-Linux.sh
-3. Inicie com:
+1. Extraia o ZIP inteiro para uma pasta. O pacote preserva a permissão de execução Linux dos iniciadores.
+2. Para abrir pelo terminal, entre na pasta extraída e execute:
    ./NiceStudio
    ou ./NiceStudio-Linux.sh
-4. Se o Tkinter estiver ausente, autorize a instalação solicitada pelo sistema. Se a distribuição não oferecer pkexec/sudo ou não for reconhecida, instale o pacote Tkinter da sua distribuição e tente novamente.
+3. Para abrir pela área de trabalho, use NiceStudio.desktop. Se o ambiente perguntar, escolha Permitir iniciar/Confiar. O atalho abre um terminal para mostrar mensagens de diagnóstico.
+4. Se o gerenciador de arquivos remover a permissão de execução ao extrair, abra um terminal nessa pasta e execute:
+   chmod +x NiceStudio NiceStudio-Linux.sh NiceStudio.desktop
+5. Se o Tkinter estiver ausente, autorize a instalação solicitada pelo sistema. Se a distribuição não oferecer pkexec/sudo ou não for reconhecida, instale o pacote Tkinter da sua distribuição e tente novamente.
 
 PACOTES TKINTER COMUNS
 - Debian, Ubuntu e derivados: sudo apt-get install python3-tk
