@@ -1,0 +1,80 @@
+name: Linux build and GUI smoke test
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Linux/**"
+      - ".github/workflows/linux.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux-x86_64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Linux GUI test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3 python3-tk xvfb zip
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-gnu
+
+      - name: Check Python companion syntax
+        run: python3 -m py_compile Linux/nicestudio_vinegar.py
+
+      - name: Build native Linux launcher
+        run: cargo build --release --target x86_64-unknown-linux-gnu --manifest-path Linux/rust-launcher/Cargo.toml
+
+      - name: Test launcher CLI
+        run: |
+          ./Linux/rust-launcher/target/x86_64-unknown-linux-gnu/release/NiceStudio --help
+          ./Linux/rust-launcher/target/x86_64-unknown-linux-gnu/release/NiceStudio --detect-vinegar
+
+      - name: Test actual GUI startup
+        shell: bash
+        run: |
+          set +e
+          timeout --signal=TERM 8s xvfb-run -a ./Linux/rust-launcher/target/x86_64-unknown-linux-gnu/release/NiceStudio --gui > gui-smoke.log 2>&1
+          result=$?
+          set -e
+          cat gui-smoke.log
+          if [ "$result" -ne 124 ] && [ "$result" -ne 0 ]; then
+            echo "GUI failed to start (exit $result)"
+            exit 1
+          fi
+          if grep -Eiq "Traceback|ModuleNotFoundError|ImportError|TclError|panic" gui-smoke.log; then
+            echo "GUI emitted a startup error"
+            exit 1
+          fi
+
+      - name: Package tested Linux release
+        run: |
+          set -euo pipefail
+          mkdir -p dist/NiceStudio-Linux-x86_64
+          install -m 0755 Linux/rust-launcher/target/x86_64-unknown-linux-gnu/release/NiceStudio dist/NiceStudio-Linux-x86_64/NiceStudio
+          install -m 0755 Linux/NiceStudio-Linux.sh dist/NiceStudio-Linux-x86_64/NiceStudio-Linux.sh
+          install -m 0644 Linux/nicestudio_vinegar.py dist/NiceStudio-Linux-x86_64/nicestudio_vinegar.py
+          install -m 0644 Linux/README-Linux.txt dist/NiceStudio-Linux-x86_64/README-Linux.txt
+          cd dist
+          zip -r -9 NiceStudio-Linux-x86_64.zip NiceStudio-Linux-x86_64
+          sha256sum NiceStudio-Linux-x86_64.zip > SHA256SUMS-Linux.txt
+
+      - name: Upload tested Linux package
+        uses: actions/upload-artifact@v4
+        with:
+          name: NiceStudio-Linux-x86_64
+          path: |
+            dist/NiceStudio-Linux-x86_64.zip
+            dist/SHA256SUMS-Linux.txt
+          if-no-files-found: error
+          retention-days: 30
