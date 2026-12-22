@@ -22,7 +22,7 @@ jobs:
       - name: Install Linux GUI test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3 python3-tk xvfb xauth zip
+          sudo apt-get install -y python3 python3-tk xvfb xauth zip desktop-file-utils
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -31,6 +31,12 @@ jobs:
 
       - name: Check Python companion syntax
         run: python3 -m py_compile Linux/nicestudio_vinegar.py
+
+      - name: Validate desktop launcher
+        run: desktop-file-validate Linux/NiceStudio.desktop
+
+      - name: Test Tkinter with a virtual display
+        run: xvfb-run -a python3 -c 'import tkinter as tk; root = tk.Tk(); root.title("NiceStudio smoke test"); root.after(1500, root.destroy); root.mainloop(); print("Tkinter GUI smoke test passed")'
 
       - name: Build native Linux launcher
         run: cargo build --release --target x86_64-unknown-linux-gnu --manifest-path Linux/rust-launcher/Cargo.toml
@@ -53,11 +59,13 @@ jobs:
           set -e
           cat gui-smoke.log
           if [ "$result" -ne 124 ]; then
-            echo "GUI did not remain open for the smoke-test window (exit $result)"
+            details="$(tr '\n' ' ' < gui-smoke.log)"
+            echo "::error title=NiceStudio GUI startup failed::exit=$result $details"
             exit 1
           fi
           if grep -Eiq "Traceback|ModuleNotFoundError|ImportError|TclError|panic" gui-smoke.log; then
-            echo "GUI emitted a startup error"
+            details="$(tr '\n' ' ' < gui-smoke.log)"
+            echo "::error title=NiceStudio GUI emitted an error::$details"
             exit 1
           fi
 
