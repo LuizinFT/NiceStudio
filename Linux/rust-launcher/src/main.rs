@@ -142,13 +142,9 @@ fn ensure_tkinter(python: &str) -> Result<(), String> {
 }
 
 fn cache_script_path() -> Result<PathBuf, String> {
-    let cache_root = env::var_os("XDG_CACHE_HOME")
-        .map(PathBuf::from)
-        .or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")))
-        .ok_or_else(|| {
-            "Não foi possível localizar a pasta pessoal para criar o cache do NiceStudio."
-                .to_string()
-        })?;
+    let xdg_cache_home = env::var_os("XDG_CACHE_HOME");
+    let home = env::var_os("HOME");
+    let cache_root = cache_root_from(xdg_cache_home.as_deref(), home.as_deref())?;
 
     let app_dir = cache_root.join("nicestudio-vinegar").join("embedded");
     fs::create_dir_all(&app_dir)
@@ -178,7 +174,8 @@ fn cache_script_path() -> Result<PathBuf, String> {
 
 fn python_command_from(value: Option<String>) -> String {
     value
-        .filter(|candidate| !candidate.trim().is_empty())
+        .map(|candidate| candidate.trim().to_string())
+        .filter(|candidate| !candidate.is_empty())
         .unwrap_or_else(|| "python3".to_string())
 }
 
@@ -200,11 +197,48 @@ fn requests_gui(arguments: &[OsString]) -> bool {
         && (arguments.is_empty() || arguments.iter().any(|arg| arg == OsStr::new("--gui")))
 }
 
+fn display_available_from(value: Option<&OsStr>) -> bool {
+    value
+        .map(|display| !display.to_string_lossy().trim().is_empty())
+        .unwrap_or(false)
+}
+
+fn cache_root_from(
+    xdg_cache_home: Option<&OsStr>,
+    home: Option<&OsStr>,
+) -> Result<PathBuf, String> {
+    if let Some(configured) = xdg_cache_home.map(PathBuf::from) {
+        if !configured.as_os_str().is_empty() && configured.is_absolute() {
+            return Ok(configured);
+        }
+    }
+
+    let home_path = home
+        .map(PathBuf::from)
+        .filter(|path| !path.as_os_str().is_empty() && path.is_absolute())
+        .ok_or_else(|| {
+            "Não foi possível localizar uma pasta pessoal absoluta para o cache do NiceStudio."
+                .to_string()
+        })?;
+    Ok(home_path.join(".cache"))
+}
+
 fn run() -> Result<i32, String> {
     let python = python_command();
     let arguments: Vec<_> = env::args_os().skip(1).collect();
     let shows_help = is_help_request(&arguments);
     let opens_gui = requests_gui(&arguments);
+
+    // Tkinter on Linux uses the X11 display API. Wayland desktops normally
+    // provide DISPLAY through XWayland; fail clearly instead of a Tcl traceback.
+    if opens_gui && !shows_help && !display_available_from(env::var_os("DISPLAY").as_deref()) {
+        return Err(
+            "A interface gráfica precisa de uma sessão X11 ou XWayland ativa (variável DISPLAY). \
+             Em sessões Wayland, habilite o XWayland; em conexões SSH, use encaminhamento X11. \
+             Os comandos de terminal --help e --detect-vinegar continuam disponíveis."
+                .to_string(),
+        );
+    }
 
     let probe = Command::new(&python)
         .args(["-c", "import sys; print(sys.version.split()[0])"])
@@ -306,6 +340,38 @@ mod tests {
             python_command_from(Some("python3.12".to_string())),
             "python3.12"
         );
+        assert_eq!(
+            python_command_from(Some("  python3.12  ".to_string())),
+            "python3.12"
+        );
+    }
+
+    #[test]
+    fn cache_root_uses_only_absolute_xdg_overrides() {
+        let home = env::temp_dir().join("nicestudio-home-test");
+        let configured = env::temp_dir().join("nicestudio-xdg-cache-test");
+        assert_eq!(
+            cache_root_from(Some(configured.as_os_str()), Some(home.as_os_str())).unwrap(),
+            configured
+        );
+        assert_eq!(
+            cache_root_from(Some(OsStr::new("")), Some(home.as_os_str())).unwrap(),
+            home.join(".cache")
+        );
+        assert_eq!(
+            cache_root_from(Some(OsStr::new("relative-cache")), Some(home.as_os_str())).unwrap(),
+            home.join(".cache")
+        );
+        assert!(cache_root_from(Some(OsStr::new("relative-cache")), None).is_err());
+    }
+
+    #[test]
+    fn graphical_mode_requires_a_nonempty_x11_display() {
+        assert!(display_available_from(Some(OsStr::new(":0"))));
+        assert!(display_available_from(Some(OsStr::new("unix:1"))));
+        assert!(!display_available_from(None));
+        assert!(!display_available_from(Some(OsStr::new(""))));
+        assert!(!display_available_from(Some(OsStr::new("   "))));
     }
     #[test]
     fn help_never_requires_a_gui() {

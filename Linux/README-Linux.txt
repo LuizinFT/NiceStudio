@@ -1,5 +1,5 @@
 NiceStudio — Linux / Vinegar
-Versão do launcher: 1.0.4
+Versão do launcher: 1.0.5
 
 PACOTE VALIDADO
 - O launcher Rust é compilado como binário estático x86_64-musl; ele não depende da glibc da distribuição.
@@ -31,7 +31,12 @@ PACOTES TKINTER COMUNS
 - Alpine: sudo apk add python3-tkinter tcl tk
 
 DISTRIBUIÇÕES
-O launcher Rust é estático e não exige uma versão específica da glibc. O companion Python usa o Python 3 e as bibliotecas Tk/Tcl fornecidas pelo sistema; portanto, esses pacotes continuam sendo dependências da distribuição. Vinegar é distribuído oficialmente em Flatpak e também possui pacotes comunitários para algumas distribuições.
+O launcher Rust é estático e não exige uma versão específica da glibc. O companion Python usa o Python 3 e as bibliotecas Tk/Tcl fornecidas pelo sistema; portanto, esses pacotes continuam sendo dependências da distribuição. O pacote e os testes são verificados no Ubuntu 24.04 e no Alpine Linux 3.22 (musl).
+
+VINEGAR E SEGURANÇA
+Para instalar o Vinegar, prefira o pacote oficial do Flathub:
+  flatpak install flathub org.vinegarhq.Vinegar
+Os pacotes nativos de algumas distribuições são mantidos pela comunidade e não têm garantia de segurança ou suporte dos mantenedores oficiais do Vinegar. O NiceStudio não baixa executáveis de terceiros nem substitui o Wine do Vinegar. Mantenha o Vinegar atualizado pelo Flathub.
 
 DIAGNÓSTICO
 - ./NiceStudio --help
