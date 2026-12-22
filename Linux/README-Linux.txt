@@ -1,11 +1,11 @@
 NiceStudio — Linux / Vinegar
-Versão do launcher: 1.0.2
+Versão do launcher: 1.0.3
 
 PACOTE VALIDADO
 - O executável NiceStudio é compilado em um runner Ubuntu x86_64 pelo GitHub Actions.
 - O binário incorpora o módulo Python nicestudio_vinegar.py e o extrai automaticamente para ~/.cache/nicestudio-vinegar/embedded/.
 - O companion usa Python 3 do sistema. A interface gráfica requer Tkinter.
-- O pipeline Linux verifica a sintaxe Python, executa os comandos de diagnóstico e testa a abertura real da janela com Xvfb antes de gerar o ZIP.
+- O pipeline Linux verifica a sintaxe Python, executa os comandos de diagnóstico, confirma a janela real com Xvfb e testa o atalho instalado a partir do ZIP extraído.
 
 REQUISITOS
 - Linux x86_64.
@@ -14,13 +14,12 @@ REQUISITOS
 - Roblox Studio instalado em um prefixo Wine/Vinegar para aplicar temas ou iniciar o Studio.
 
 COMO INICIAR
-1. Extraia o ZIP inteiro para uma pasta. O pacote preserva a permissão de execução Linux dos iniciadores.
-2. Para abrir pelo terminal, entre na pasta extraída e execute:
-   ./NiceStudio
-   ou ./NiceStudio-Linux.sh
-3. Para abrir pela área de trabalho, use NiceStudio.desktop. Se o ambiente perguntar, escolha Permitir iniciar/Confiar. O atalho abre um terminal para mostrar mensagens de diagnóstico.
-4. Se o gerenciador de arquivos remover a permissão de execução ao extrair, abra um terminal nessa pasta e execute:
-   chmod +x NiceStudio NiceStudio-Linux.sh NiceStudio.desktop
+1. Extraia o ZIP inteiro para uma pasta. O pacote preserva a permissão de execução dos arquivos Linux.
+2. Para abrir diretamente, entre na pasta extraída e execute ./NiceStudio (ou ./NiceStudio-Linux.sh).
+3. Para adicionar o NiceStudio ao menu de aplicativos, execute uma vez ./install-desktop.sh. O instalador cria um atalho com o caminho absoluto da pasta extraída; depois, abra NiceStudio pelo menu do sistema.
+4. Se o gerenciador de arquivos remover as permissões ao extrair, execute na pasta do pacote:
+   chmod +x NiceStudio NiceStudio-Linux.sh install-desktop.sh
+   Depois, execute ./install-desktop.sh novamente.
 5. Se o Tkinter estiver ausente, autorize a instalação solicitada pelo sistema. Se a distribuição não oferecer pkexec/sudo ou não for reconhecida, instale o pacote Tkinter da sua distribuição e tente novamente.
 
 PACOTES TKINTER COMUNS

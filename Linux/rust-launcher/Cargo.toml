@@ -1,6 +1,6 @@
 [package]
 name = "nicestudio-linux"
-version = "1.0.2"
+version = "1.0.3"
 edition = "2024"
 description = "Native Linux launcher for the NiceStudio Vinegar companion"
 license = "MIT"

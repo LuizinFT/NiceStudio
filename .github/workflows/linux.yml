@@ -22,7 +22,7 @@ jobs:
       - name: Install Linux GUI test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3 python3-tk xvfb xauth xdotool zip desktop-file-utils
+          sudo apt-get install -y python3 python3-tk xvfb xauth xdotool zip desktop-file-utils libglib2.0-bin
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -32,8 +32,8 @@ jobs:
       - name: Check Python companion syntax
         run: python3 -m py_compile Linux/nicestudio_vinegar.py
 
-      - name: Validate desktop launcher
-        run: desktop-file-validate Linux/NiceStudio.desktop
+      - name: Validate desktop installer
+        run: sh -n Linux/install-desktop.sh
 
       - name: Test Tkinter with a virtual display
         run: xvfb-run -a python3 -c 'import tkinter as tk; root = tk.Tk(); root.title("NiceStudio smoke test"); root.after(1500, root.destroy); root.mainloop(); print("Tkinter GUI smoke test passed")'
@@ -88,36 +88,6 @@ jobs:
             exit 1
           '
 
-      - name: Test desktop entry launches the real GUI
-        shell: bash
-        run: |
-          set -euo pipefail
-          command -v gio
-          xvfb-run -a sh -c '
-            set -eu
-            log="$(mktemp)"
-            gio launch "$GITHUB_WORKSPACE/Linux/NiceStudio.desktop" >"$log" 2>&1 || {
-              cat "$log"
-              echo "::error title=NiceStudio desktop entry could not be launched::"
-              exit 1
-            }
-            for attempt in $(seq 1 40); do
-              window_id="$(xdotool search --onlyvisible --name NiceStudio 2>/dev/null | head -n 1 || true)"
-              if [ -n "$window_id" ]; then
-                window_title="$(xdotool getwindowname "$window_id")"
-                echo "Desktop entry opened the NiceStudio window: $window_title"
-                xdotool windowclose "$window_id"
-                cat "$log"
-                rm -f "$log"
-                exit 0
-              fi
-              sleep 0.25
-            done
-            cat "$log"
-            echo "::error title=NiceStudio desktop entry did not create a visible window::"
-            exit 1
-          '
-
       - name: Package tested Linux release
         run: |
           set -euo pipefail
@@ -126,7 +96,7 @@ jobs:
           install -m 0755 Linux/NiceStudio-Linux.sh dist/NiceStudio-Linux-x86_64/NiceStudio-Linux.sh
           install -m 0644 Linux/nicestudio_vinegar.py dist/NiceStudio-Linux-x86_64/nicestudio_vinegar.py
           install -m 0644 Linux/README-Linux.txt dist/NiceStudio-Linux-x86_64/README-Linux.txt
-          install -m 0755 Linux/NiceStudio.desktop dist/NiceStudio-Linux-x86_64/NiceStudio.desktop
+          install -m 0755 Linux/install-desktop.sh dist/NiceStudio-Linux-x86_64/install-desktop.sh
           cd dist
           zip -r -9 NiceStudio-Linux-x86_64.zip NiceStudio-Linux-x86_64
           python3 - <<'PY'
@@ -137,7 +107,7 @@ jobs:
           required = (
               "NiceStudio-Linux-x86_64/NiceStudio",
               "NiceStudio-Linux-x86_64/NiceStudio-Linux.sh",
-              "NiceStudio-Linux-x86_64/NiceStudio.desktop",
+              "NiceStudio-Linux-x86_64/install-desktop.sh",
           )
           for name in required:
               info = archive.getinfo(name)
@@ -147,6 +117,46 @@ jobs:
           print("ZIP Unix execute permissions verified.")
           PY
           sha256sum NiceStudio-Linux-x86_64.zip > SHA256SUMS-Linux.txt
+
+      - name: Test installed desktop shortcut from the extracted ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          temp_dir="$(mktemp -d)"
+          trap 'rm -rf "$temp_dir"' EXIT
+          package_root="$temp_dir/install folder"
+          unzip -q dist/NiceStudio-Linux-x86_64.zip -d "$package_root"
+          package_dir="$package_root/NiceStudio-Linux-x86_64"
+          export XDG_DATA_HOME="$temp_dir/xdg data"
+          "$package_dir/install-desktop.sh"
+          desktop_entry="$XDG_DATA_HOME/applications/nicestudio.desktop"
+          test -f "$desktop_entry"
+          desktop-file-validate "$desktop_entry"
+          export DESKTOP_ENTRY="$desktop_entry"
+          xvfb-run -a sh -c '
+            set -eu
+            log="$(mktemp)"
+            gio launch "$DESKTOP_ENTRY" >"$log" 2>&1 || {
+              cat "$log"
+              echo "::error title=Generated NiceStudio desktop shortcut could not be launched::"
+              exit 1
+            }
+            for attempt in $(seq 1 40); do
+              window_id="$(xdotool search --onlyvisible --name NiceStudio 2>/dev/null | head -n 1 || true)"
+              if [ -n "$window_id" ]; then
+                window_title="$(xdotool getwindowname "$window_id")"
+                echo "Extracted ZIP desktop shortcut opened: $window_title"
+                xdotool windowclose "$window_id"
+                cat "$log"
+                rm -f "$log"
+                exit 0
+              fi
+              sleep 0.25
+            done
+            cat "$log"
+            echo "::error title=Generated NiceStudio desktop shortcut did not create a visible window::"
+            exit 1
+          '
 
       - name: Upload tested Linux package
         uses: actions/upload-artifact@v4

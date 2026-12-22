@@ -1,9 +1,0 @@
-[Desktop Entry]
-Version=1.0
-Type=Application
-Name=NiceStudio
-Comment=Configurar temas e fontes do Roblox Studio pelo Vinegar
-Icon=applications-development
-Terminal=true
-Exec=sh -c "cd -- \"\\$(dirname -- \"\\$1\")\" && exec ./NiceStudio" NiceStudio %k
-Categories=Utility;Development;
