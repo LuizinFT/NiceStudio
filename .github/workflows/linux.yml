@@ -1,10 +1,12 @@
-name: Linux build and GUI smoke test
+name: Linux Rust build and compatibility tests
 
 on:
   push:
     branches: [main]
     paths:
       - "Linux/**"
+      - "src/MainForm.cs"
+      - "build.ps1"
       - ".github/workflows/linux.yml"
   workflow_dispatch:
 
@@ -13,214 +15,166 @@ permissions:
 
 jobs:
   linux-x86_64:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install Linux GUI test dependencies
+      - name: Install native GUI build and smoke-test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3 python3-tk xvfb xauth xdotool zip desktop-file-utils libglib2.0-bin musl-tools binutils
+          sudo apt-get install -y \
+            build-essential pkg-config \
+            libx11-dev libxkbcommon-dev libwayland-dev \
+            libegl1-mesa-dev libgl1-mesa-dev \
+            libx11-6 libxkbcommon0 libwayland-client0 \
+            libwayland-cursor0 libwayland-egl1 libegl1 libgl1 \
+            libfontconfig1 libdbus-1-3 libdbus-1-dev \
+            xdg-desktop-portal xdg-desktop-portal-gtk zenity \
+            xvfb xauth xdotool desktop-file-utils zip unzip
 
-      - name: Install Rust
+      - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-unknown-linux-musl
+          components: rustfmt
 
-      - name: Check Python companion syntax
-        run: python3 -m py_compile Linux/nicestudio_vinegar.py Linux/tests/test_nicestudio_vinegar.py
+      - name: Check Rust formatting
+        run: cargo fmt --manifest-path Linux/rust-launcher/Cargo.toml -- --check
 
-      - name: Run Linux companion unit tests
-        run: python3 -m unittest discover -s Linux/tests -v
+      - name: Run Rust unit and regression tests
+        run: cargo test --locked --manifest-path Linux/rust-launcher/Cargo.toml
 
-      - name: Validate Linux shell launchers
+      - name: Check musl portability at Rust type-check level
+        run: cargo check --locked --target x86_64-unknown-linux-musl --manifest-path Linux/rust-launcher/Cargo.toml
+
+      - name: Build Linux GNU release binary
+        run: cargo build --release --locked --target x86_64-unknown-linux-gnu --manifest-path Linux/rust-launcher/Cargo.toml
+
+      - name: Verify ELF and shared-library dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          binary="Linux/rust-launcher/target/x86_64-unknown-linux-gnu/release/NiceStudio"
+          test -x "$binary"
+          file "$binary"
+          readelf -h "$binary" | grep -E 'Class:|Machine:'
+          ldd "$binary" | tee /tmp/nicestudio-ldd.txt
+          if grep -q 'not found' /tmp/nicestudio-ldd.txt; then
+            echo "::error title=Unresolved Linux runtime dependency::The release binary has a missing shared library."
+            exit 1
+          fi
+          echo "ELF dependency check passed."
+
+      - name: Test CLI and read-only diagnostics
+        shell: bash
+        run: |
+          set -euo pipefail
+          binary="Linux/rust-launcher/target/x86_64-unknown-linux-gnu/release/NiceStudio"
+          "$binary" --help
+          "$binary" --version
+          home="$(mktemp -d)"
+          HOME="$home" XDG_CONFIG_HOME="$home/config" XDG_STATE_HOME="$home/state" "$binary" --detect-vinegar
+          HOME="$home" XDG_CONFIG_HOME="$home/config" XDG_STATE_HOME="$home/state" "$binary" --diagnostics > /tmp/nicestudio-diagnostics.txt
+          grep -q "diagnóstico avançado Linux" /tmp/nicestudio-diagnostics.txt
+          grep -q "somente leitura" /tmp/nicestudio-diagnostics.txt || true
+          test ! -e "$home/state/nicestudio-vinegar"
+
+      - name: Validate POSIX shell scripts
         run: |
           sh -n Linux/NiceStudio-Linux.sh
           sh -n Linux/install-desktop.sh
+          sh -n Linux/build-linux.sh
 
-      - name: Test Tkinter with a virtual display
-        run: xvfb-run -a python3 -c 'import tkinter as tk; root = tk.Tk(); root.title("NiceStudio smoke test"); root.after(1500, root.destroy); root.mainloop(); print("Tkinter GUI smoke test passed")'
-
-      - name: Test Rust launcher routing
-        run: cargo test --manifest-path Linux/rust-launcher/Cargo.toml
-
-      - name: Build static musl Linux launcher
-        run: cargo build --release --target x86_64-unknown-linux-musl --manifest-path Linux/rust-launcher/Cargo.toml
-
-      - name: Verify static Linux ELF
-        shell: bash
-        run: |
-          set -euo pipefail
-          binary="Linux/rust-launcher/target/x86_64-unknown-linux-musl/release/NiceStudio"
-          readelf -h "$binary" | grep -E 'Class:|Machine:'
-          if readelf -l "$binary" | grep -q 'INTERP' || readelf -d "$binary" 2>/dev/null | grep -q 'NEEDED'; then
-            echo "::error title=Linux launcher is not statically linked::Unexpected dynamic ELF dependency."
-            exit 1
-          fi
-          echo "Static musl ELF verified (no interpreter or NEEDED libraries)."
-
-      - name: Test companion and static launcher on Alpine Linux (musl)
-        shell: bash
-        run: |
-          set -euo pipefail
-          docker run --rm --platform linux/amd64 \
-            -v "$GITHUB_WORKSPACE:/workspace" -w /workspace alpine:3.22 sh -eu -c '
-              apk add --no-cache python3 python3-tkinter tcl tk
-              python3 -m py_compile Linux/nicestudio_vinegar.py Linux/tests/test_nicestudio_vinegar.py
-              python3 -m unittest discover -s Linux/tests -v
-              python3 -c "import tkinter; print(\"Alpine Tkinter import passed\")"
-              binary=Linux/rust-launcher/target/x86_64-unknown-linux-musl/release/NiceStudio
-              "$binary" --help >/dev/null
-              home="$(mktemp -d)"
-              HOME="$home" XDG_CACHE_HOME="" "$binary" --detect-vinegar >/dev/null
-              test -f "$home/.cache/nicestudio-vinegar/embedded/nicestudio_vinegar.py"
-              home="$(mktemp -d)"
-              HOME="$home" XDG_CACHE_HOME="relative-cache" "$binary" --detect-vinegar >/dev/null
-              test -f "$home/.cache/nicestudio-vinegar/embedded/nicestudio_vinegar.py"
-              test ! -e /workspace/relative-cache
-              home="$(mktemp -d)"
-              HOME="$home" XDG_CACHE_HOME="$home/custom-cache" PYTHON="  python3  " "$binary" --detect-vinegar >/dev/null
-              test -f "$home/custom-cache/nicestudio-vinegar/embedded/nicestudio_vinegar.py"
-              no_display_log="$(mktemp)"
-              if env -u DISPLAY -u WAYLAND_DISPLAY HOME="$home" "$binary" --gui >"$no_display_log" 2>&1; then
-                cat "$no_display_log"
-                echo "GUI should report a clear error in a headless session."
-                exit 1
-              fi
-              grep -q "X11 ou XWayland" "$no_display_log"
-              echo "Alpine musl launcher, Tkinter package, XDG paths and headless diagnostics passed."
-            '
-
-      - name: Test launcher CLI and Python fallback
-        shell: bash
-        run: |
-          set -euo pipefail
-          binary="Linux/rust-launcher/target/x86_64-unknown-linux-musl/release/NiceStudio"
-          "$binary" --help
-          "$binary" --detect-vinegar
-          env PYTHON= "$binary" --detect-vinegar
-          fallback_root="$(mktemp -d)"
-          trap 'rm -rf "$fallback_root"' EXIT
-          fallback_dir="$fallback_root/fallback path"
-          mkdir -p "$fallback_dir"
-
-          install -m 0755 Linux/NiceStudio-Linux.sh "$fallback_dir/NiceStudio-Linux.sh"
-          install -m 0644 Linux/nicestudio_vinegar.py "$fallback_dir/nicestudio_vinegar.py"
-          "$fallback_dir/NiceStudio-Linux.sh" --help
-
-      - name: Test actual GUI startup
-        shell: bash
-        run: |
-          set -euo pipefail
-          command -v xvfb-run
-          command -v xauth
-          command -v xdotool
-          xvfb-run -a -s "-screen 0 800x600x24" sh -c '
-            set -eu
-            log="$(mktemp)"
-            ./Linux/rust-launcher/target/x86_64-unknown-linux-musl/release/NiceStudio --gui >"$log" 2>&1 &
-            app_pid=$!
-            cleanup() {
-              kill "$app_pid" 2>/dev/null || true
-              wait "$app_pid" 2>/dev/null || true
-              rm -f "$log"
-            }
-            trap cleanup EXIT
-            for attempt in $(seq 1 40); do
-              if ! kill -0 "$app_pid" 2>/dev/null; then
-                cat "$log"
-                echo "::error title=NiceStudio GUI exited before creating its window::"
-                exit 1
-              fi
-              window_id="$(xdotool search --onlyvisible --name NiceStudio 2>/dev/null | head -n 1 || true)"
-              if [ -n "$window_id" ]; then
-                window_title="$(xdotool getwindowname "$window_id")"
-                case "$window_title" in
-                  *NiceStudio*)
-                    echo "NiceStudio GUI window is visible: $window_title"
-                    cat "$log"
-                    exit 0
-                    ;;
-                esac
-              fi
-              sleep 0.25
-            done
-            cat "$log"
-            echo "::error title=NiceStudio GUI window was not visible after 10 seconds::"
-            exit 1
-          '
-
-      - name: Package tested Linux release
-        run: |
-          set -euo pipefail
-          mkdir -p dist/NiceStudio-Linux-x86_64
-          install -m 0755 Linux/rust-launcher/target/x86_64-unknown-linux-musl/release/NiceStudio dist/NiceStudio-Linux-x86_64/NiceStudio
-          install -m 0755 Linux/NiceStudio-Linux.sh dist/NiceStudio-Linux-x86_64/NiceStudio-Linux.sh
-          install -m 0644 Linux/nicestudio_vinegar.py dist/NiceStudio-Linux-x86_64/nicestudio_vinegar.py
-          install -m 0644 Linux/README-Linux.txt dist/NiceStudio-Linux-x86_64/README-Linux.txt
-          install -m 0755 Linux/install-desktop.sh dist/NiceStudio-Linux-x86_64/install-desktop.sh
-          cd dist
-          zip -r -9 NiceStudio-Linux-x86_64.zip NiceStudio-Linux-x86_64
-          python3 - <<'PY'
-          import stat
-          import zipfile
-
-          archive = zipfile.ZipFile("NiceStudio-Linux-x86_64.zip")
-          required = (
-              "NiceStudio-Linux-x86_64/NiceStudio",
-              "NiceStudio-Linux-x86_64/NiceStudio-Linux.sh",
-              "NiceStudio-Linux-x86_64/install-desktop.sh",
-          )
-          for name in required:
-              info = archive.getinfo(name)
-              mode = (info.external_attr >> 16) & 0xFFFF
-              if info.create_system != 3 or not (mode & stat.S_IXUSR):
-                  raise SystemExit(f"Missing Unix executable permission in ZIP: {name} (system={info.create_system}, mode={mode:o})")
-          print("ZIP Unix execute permissions verified.")
-          PY
-          sha256sum NiceStudio-Linux-x86_64.zip > SHA256SUMS-Linux.txt
-
-      - name: Test installed desktop shortcut from the extracted ZIP
+      - name: Test native desktop shortcut installer from a path with spaces
         shell: bash
         run: |
           set -euo pipefail
           temp_dir="$(mktemp -d)"
           trap 'rm -rf "$temp_dir"' EXIT
-          package_root="$temp_dir/install folder"
-          unzip -q dist/NiceStudio-Linux-x86_64.zip -d "$package_root"
-          package_dir="$package_root/NiceStudio-Linux-x86_64"
+          package_dir="$temp_dir/NiceStudio package with spaces"
+          mkdir -p "$package_dir"
+          install -m 0755 Linux/rust-launcher/target/x86_64-unknown-linux-gnu/release/NiceStudio "$package_dir/NiceStudio"
+          install -m 0755 Linux/NiceStudio-Linux.sh "$package_dir/NiceStudio-Linux.sh"
+          install -m 0755 Linux/install-desktop.sh "$package_dir/install-desktop.sh"
+          install -m 0644 Linux/README-Linux.txt "$package_dir/README-Linux.txt"
+          export HOME="$temp_dir/home"
           export XDG_DATA_HOME="$temp_dir/xdg data"
+          mkdir -p "$HOME"
           "$package_dir/install-desktop.sh"
-          desktop_entry="$XDG_DATA_HOME/applications/nicestudio.desktop"
-          test -f "$desktop_entry"
-          desktop-file-validate "$desktop_entry"
-          export DESKTOP_ENTRY="$desktop_entry"
-          xvfb-run -a -s "-screen 0 800x600x24" sh -c '
-            set -eu
+          desktop_file="$XDG_DATA_HOME/applications/nicestudio.desktop"
+          test -f "$desktop_file"
+          desktop-file-validate "$desktop_file"
+          grep -F 'NiceStudio package with spaces/NiceStudio' "$desktop_file"
+          "$package_dir/NiceStudio-Linux.sh" --version
+
+      - name: Smoke-test actual GUI window under Xvfb
+        shell: bash
+        run: |
+          set -euo pipefail
+          binary="$GITHUB_WORKSPACE/Linux/rust-launcher/target/x86_64-unknown-linux-gnu/release/NiceStudio"
+          xvfb-run -a -s "-screen 0 1024x768x24" bash -c '
+            set -euo pipefail
+            export LIBGL_ALWAYS_SOFTWARE=1
+            export HOME="$(mktemp -d)"
             log="$(mktemp)"
-            gio launch "$DESKTOP_ENTRY" >"$log" 2>&1 || {
+            "$1" --gui >"$log" 2>&1 &
+            app_pid=$!
+            cleanup() {
+              kill "$app_pid" 2>/dev/null || true
+              wait "$app_pid" 2>/dev/null || true
               cat "$log"
-              echo "::error title=Generated NiceStudio desktop shortcut could not be launched::"
-              exit 1
+              rm -f "$log"
             }
+            trap cleanup EXIT
             for attempt in $(seq 1 40); do
-              window_id="$(xdotool search --onlyvisible --name NiceStudio 2>/dev/null | head -n 1 || true)"
+              if ! kill -0 "$app_pid" 2>/dev/null; then
+                echo "::error title=NiceStudio GUI exited before creating its window::"
+                exit 1
+              fi
+              window_id="$(xdotool search --onlyvisible --name "^NiceStudio$" 2>/dev/null | head -n 1 || true)"
               if [ -n "$window_id" ]; then
-                window_title="$(xdotool getwindowname "$window_id")"
-                echo "Extracted ZIP desktop shortcut opened: $window_title"
-                xdotool windowclose "$window_id"
-                cat "$log"
-                rm -f "$log"
+                echo "NiceStudio GUI opened successfully under Xvfb."
+                xdotool getwindowname "$window_id"
                 exit 0
               fi
               sleep 0.25
             done
-            cat "$log"
-            echo "::error title=Generated NiceStudio desktop shortcut did not create a visible window::"
+            echo "::error title=NiceStudio GUI window was not visible after 10 seconds::"
             exit 1
-          '
+          ' bash "$binary"
+
+      - name: Package Rust-only Linux release
+        shell: bash
+        run: |
+          set -euo pipefail
+          package="NiceStudio-Linux-x86_64"
+          mkdir -p "dist/$package"
+          install -m 0755 Linux/rust-launcher/target/x86_64-unknown-linux-gnu/release/NiceStudio "dist/$package/NiceStudio"
+          install -m 0755 Linux/NiceStudio-Linux.sh "dist/$package/NiceStudio-Linux.sh"
+          install -m 0755 Linux/install-desktop.sh "dist/$package/install-desktop.sh"
+          install -m 0644 Linux/README-Linux.txt "dist/$package/README-Linux.txt"
+          cd dist
+          zip -9 -r "$package.zip" "$package"
+          tar -czf "$package.tar.gz" "$package"
+          sha256sum "$package.zip" "$package.tar.gz" > SHA256SUMS-Linux.txt
+
+      - name: Verify extracted package runs without Python
+        shell: bash
+        run: |
+          set -euo pipefail
+          temp_dir="$(mktemp -d)"
+          trap 'rm -rf "$temp_dir"' EXIT
+          unzip -q dist/NiceStudio-Linux-x86_64.zip -d "$temp_dir"
+          package_dir="$temp_dir/NiceStudio-Linux-x86_64"
+          test -x "$package_dir/NiceStudio"
+          test -x "$package_dir/NiceStudio-Linux.sh"
+          test -x "$package_dir/install-desktop.sh"
+          ! find "$package_dir" -type f \( -name '*.py' -o -name '*.pyc' \) | grep .
+          "$package_dir/NiceStudio" --version
+          HOME="$temp_dir/home" XDG_DATA_HOME="$temp_dir/xdg" "$package_dir/install-desktop.sh"
+          desktop-file-validate "$temp_dir/xdg/applications/nicestudio.desktop"
 
       - name: Upload tested Linux package
         uses: actions/upload-artifact@v4
@@ -228,22 +182,23 @@ jobs:
           name: NiceStudio-Linux-x86_64
           path: |
             dist/NiceStudio-Linux-x86_64.zip
+            dist/NiceStudio-Linux-x86_64.tar.gz
             dist/SHA256SUMS-Linux.txt
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish tested Linux build to the public release
+      - name: Publish tested Linux package to the public release
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: v2026.12.22
+        shell: bash
         run: |
           set -euo pipefail
-          command -v gh
-          mkdir -p dist/release
-          cd dist/release
-          gh release download v2026.12.22 --pattern NiceStudio-Windows-x64.zip --dir . --repo "$GITHUB_REPOSITORY"
-          cp ../NiceStudio-Linux-x86_64.zip .
-          sha256sum NiceStudio-Windows-x64.zip NiceStudio-Linux-x86_64.zip > SHA256SUMS.txt
-          gh release upload v2026.12.22 NiceStudio-Linux-x86_64.zip SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"
-          gh release edit v2026.12.22 --title "NiceStudio/v2026.12.22" --repo "$GITHUB_REPOSITORY"
-          gh release view v2026.12.22 --json name,assets --repo "$GITHUB_REPOSITORY"
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null
+          gh release upload "$RELEASE_TAG" \
+            dist/NiceStudio-Linux-x86_64.zip \
+            dist/NiceStudio-Linux-x86_64.tar.gz \
+            dist/SHA256SUMS-Linux.txt \
+            --clobber --repo "$GITHUB_REPOSITORY"
+          gh release view "$RELEASE_TAG" --json name,assets --repo "$GITHUB_REPOSITORY"

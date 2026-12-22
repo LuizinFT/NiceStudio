@@ -3687,72 +3687,53 @@ namespace StudioChroma
                     return;
                 }
 
-                using (Stream helper = typeof(MainForm).Assembly.GetManifestResourceStream("StudioChroma.Vinegar.LinuxHelper.py"))
+                using (SaveFileDialog sf = new SaveFileDialog())
                 {
-                    if (helper == null)
+                    sf.Title = "Exportar pacote de temas NiceStudio para Linux / Vinegar";
+                    sf.Filter = "Pacote de temas NiceStudio (*.zip)|*.zip";
+                    sf.FileName = "NiceStudio-Themes-" + DateTime.Now.ToString("yyyyMMdd-HHmm", CultureInfo.InvariantCulture) + ".zip";
+                    if (sf.ShowDialog(this) != DialogResult.OK) return;
+
+                    JNode metadata = JNode.NewObject();
+                    metadata.Set("Format", JNode.String("NiceStudioVinegarPackage/1"));
+                    metadata.Set("CreatedUtc", JNode.String(DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture)));
+                    metadata.Set("DarkPreset", JNode.String(_profile.Dark.Preset ?? ""));
+                    metadata.Set("LightPreset", JNode.String(_profile.Light.Preset ?? ""));
+                    metadata.Set("DarkAccent", string.IsNullOrEmpty(_profile.Dark.Accent) ? JNode.Null() : JNode.String(_profile.Dark.Accent));
+                    metadata.Set("LightAccent", string.IsNullOrEmpty(_profile.Light.Accent) ? JNode.Null() : JNode.String(_profile.Light.Accent));
+                    metadata.Set("ScriptScheme", JNode.String(_profile.Dark.ScriptScheme ?? ScriptThemes.DefaultSchemeId));
+                    JNode scriptOv = JNode.NewObject();
+                    if (_profile.Dark.ScriptOverrides != null)
+                        foreach (KeyValuePair<string, string> kv in _profile.Dark.ScriptOverrides) scriptOv.Set(kv.Key, JNode.String(kv.Value));
+                    metadata.Set("ScriptOverrides", scriptOv);
+                    metadata.Set("FontFamily", JNode.String(_profile.FontFamily ?? ""));
+                    metadata.Set("FontStyle", JNode.String(_profile.FontStyle ?? FontStyles.Regular));
+
+                    using (FileStream fs = new FileStream(sf.FileName, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+                    using (System.IO.Compression.ZipArchive archive = new System.IO.Compression.ZipArchive(fs, System.IO.Compression.ZipArchiveMode.Create))
                     {
-                        Warn("O utilitário Linux do Vinegar não está incorporado neste executável. Recompile o NiceStudio com a pasta linux-vinegar completa.");
-                        return;
+                        WriteZipText(archive, "metadata.json", metadata.ToJson());
+                        WriteZipText(archive, "FoundationDarkTheme.json", _builtDark.ToJson());
+                        WriteZipText(archive, "FoundationLightTheme.json", _builtLight.ToJson());
+                        WriteZipText(archive, "LEIA-ME.txt",
+                            "NiceStudio — pacote de temas para Linux / Vinegar\r\n\r\n" +
+                            "Este ZIP contém somente os temas Foundation escuro/claro, metadados e cores do editor de scripts.\r\n" +
+                            "Ele não é o aplicativo Linux. Baixe e extraia o pacote NiceStudio-Linux-x86_64 da página Releases do repositório oficial:\r\n" +
+                            "https://github.com/LuizinFT/NiceStudio/releases\r\n\r\n" +
+                            "No Linux, execute ./NiceStudio e selecione este pacote ZIP na aba Tema e cores dos scripts.\r\n" +
+                            "O aplicativo Linux é compilado em Rust e não requer Python nem Tkinter.\r\n" +
+                            "Feche o Roblox Studio antes de aplicar ou restaurar os temas. O NiceStudio verifica versão, marcadores e hashes do executável e mantém backups para restauração.\r\n\r\n" +
+                            "A integração modifica somente os temas Foundation e as cores de script. Não altera módulos internos .rbxm nem desativa verificações de integridade.\r\n");
                     }
 
-                    using (SaveFileDialog sf = new SaveFileDialog())
-                    {
-                        sf.Title = "Exportar pacote NiceStudio para Linux / Vinegar";
-                        sf.Filter = "Pacote NiceStudio para Vinegar (*.zip)|*.zip";
-                        sf.FileName = "NiceStudio-Vinegar-" + DateTime.Now.ToString("yyyyMMdd-HHmm", CultureInfo.InvariantCulture) + ".zip";
-                        if (sf.ShowDialog(this) != DialogResult.OK) return;
-
-                        JNode metadata = JNode.NewObject();
-                        metadata.Set("Format", JNode.String("NiceStudioVinegarPackage/1"));
-                        metadata.Set("CreatedUtc", JNode.String(DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture)));
-                        metadata.Set("DarkPreset", JNode.String(_profile.Dark.Preset ?? ""));
-                        metadata.Set("LightPreset", JNode.String(_profile.Light.Preset ?? ""));
-                        metadata.Set("DarkAccent", string.IsNullOrEmpty(_profile.Dark.Accent) ? JNode.Null() : JNode.String(_profile.Dark.Accent));
-                        metadata.Set("LightAccent", string.IsNullOrEmpty(_profile.Light.Accent) ? JNode.Null() : JNode.String(_profile.Light.Accent));
-                        metadata.Set("ScriptScheme", JNode.String(_profile.Dark.ScriptScheme ?? ScriptThemes.DefaultSchemeId));
-                        JNode scriptOv = JNode.NewObject();
-                        if (_profile.Dark.ScriptOverrides != null)
-                            foreach (KeyValuePair<string, string> kv in _profile.Dark.ScriptOverrides) scriptOv.Set(kv.Key, JNode.String(kv.Value));
-                        metadata.Set("ScriptOverrides", scriptOv);
-                        metadata.Set("FontFamily", JNode.String(_profile.FontFamily ?? ""));
-                        metadata.Set("FontStyle", JNode.String(_profile.FontStyle ?? FontStyles.Regular));
-
-                        using (FileStream fs = new FileStream(sf.FileName, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
-                        using (System.IO.Compression.ZipArchive archive = new System.IO.Compression.ZipArchive(fs, System.IO.Compression.ZipArchiveMode.Create))
-                        {
-                            WriteZipText(archive, "metadata.json", metadata.ToJson());
-                            WriteZipText(archive, "FoundationDarkTheme.json", _builtDark.ToJson());
-                            WriteZipText(archive, "FoundationLightTheme.json", _builtLight.ToJson());
-
-                            System.IO.Compression.ZipArchiveEntry helperEntry = archive.CreateEntry("nicestudio_vinegar.py", System.IO.Compression.CompressionLevel.Optimal);
-                            using (Stream target = helperEntry.Open())
-                                helper.CopyTo(target);
-
-                            WriteZipText(archive, "LEIA-ME.txt",
-                                "NiceStudio - integração Linux / Vinegar\r\n\r\n" +
-                                "1. Extraia este ZIP em uma pasta no Linux.\r\n" +
-                                "2. Execute: python3 nicestudio_vinegar.py\r\n" +
-                                "3. O utilitário procura o Vinegar (Flatpak org.vinegarhq.Vinegar, comando vinegar no PATH ou um comando personalizado) e detecta o prefixo Wine. Se necessário, escolha manualmente a pasta prefixes/studio ou informe o comando do Vinegar.\r\n" +
-                                "4. Selecione este pacote ZIP na janela, clique em Aplicar tema e reabra o Roblox Studio pelo botão do utilitário.\r\n\r\n" +
-                                "Recursos do utilitário Linux:\r\n" +
-                                "- Aplica os temas Foundation escuro/claro e as cores do editor de scripts (esquema e ajustes individuais).\r\n" +
-                                "- Limita o uso de CPU do Roblox Studio a 20% (amostragem de /proc/<pid>/stat com pausas/retomadas SIGSTOP/SIGCONT).\r\n" +
-                                "- Aplica/restaura a fonte escolhida nos arquivos de fonte do Studio (via backup), quando você informar uma fonte .ttf/.otf instalada no prefixo.\r\n" +
-                                "- Interface gráfica (Tkinter) e também linha de comando: python3 nicestudio_vinegar.py --help\r\n\r\n" +
-                                "A restauração recupera os bytes originais registrados do executável e os arquivos de tema anteriores. Feche o Roblox Studio antes de aplicar ou restaurar.\r\n\r\n" +
-                                "Esta integração aplica os temas Foundation e as cores de script. Ela não altera módulos de plugins .rbxm nem desativa verificações de integridade. Toolbox, Terrain, Asset Manager, Ribbon e notificações que dependam de módulos próprios podem manter suas cores originais.\r\n");
-                        }
-
-                        SetBottomText("Pacote Linux / Vinegar exportado em " + sf.FileName);
-                        Info("Pacote criado com sucesso:\n\n" + sf.FileName +
-                             "\n\nEle contém os temas escuro/claro e o utilitário Linux. No Linux, extraia o ZIP e execute python3 nicestudio_vinegar.py. " +
-                             "A integração aplica os temas Foundation e mantém backup para restauração; plugins internos .rbxm não são modificados.");
-                    }
+                    SetBottomText("Pacote de temas Linux / Vinegar exportado em " + sf.FileName);
+                    Info("Pacote de temas criado com sucesso:\n\n" + sf.FileName +
+                         "\n\nEle contém os temas escuro/claro e as cores do editor de scripts. Para aplicá-los no Linux, baixe o aplicativo NiceStudio-Linux-x86_64 na página Releases do GitHub, execute ./NiceStudio e selecione este ZIP.");
                 }
             }
             catch (Exception ex)
             {
-                Warn("Não foi possível exportar o pacote Linux / Vinegar: " + ex.Message);
+                Warn("Não foi possível exportar o pacote de temas Linux / Vinegar: " + ex.Message);
             }
         }
 

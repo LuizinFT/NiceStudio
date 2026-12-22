@@ -1,38 +1,55 @@
-# NiceStudio Linux launcher (Rust)
+# NiceStudio Linux (Rust)
 
-This is the native Linux entry point for the NiceStudio/Vinegar companion.
+This crate builds the native Linux application. Both the graphical interface and the Vinegar integration are implemented in Rust; there is no Python/Tkinter runtime dependency.
 
-- Target: x86_64-unknown-linux-musl (static; no dynamic glibc dependency).
-- Output: ../NiceStudio (ELF 64-bit, statically linked).
-- The Python companion source is embedded at compile time from ../nicestudio_vinegar.py.
-- At runtime the executable extracts the embedded script to $XDG_CACHE_HOME/nicestudio-vinegar/embedded/ (or ~/.cache/...).
-- Before opening the GUI, the launcher checks whether the selected Python can import Tkinter.
-- If Tkinter is missing, it requests administrator authorization through pkexec (preferred) or sudo, then installs the matching package through apt, dnf, pacman, zypper, or apk. It never bypasses system authorization.
-- CLI commands such as --help, --detect-vinegar, --apply, and --cpu-cap do not require Tkinter.
-- The companion GUI offers Portuguese and Japanese (日本語) and remembers the selected language.
-- The launcher is portable across glibc-based distributions because it uses static musl; Python 3, Tkinter, Tcl/Tk and the graphical session remain system dependencies.
+## Targets and rendering
 
-## Run on Linux
+- Release target: `x86_64-unknown-linux-gnu`, built on Ubuntu 22.04 for a conservative glibc baseline.
+- Additional portability check: `x86_64-unknown-linux-musl` (Cargo type-check in CI; this is not a released musl binary).
+- Window backends: X11/XWayland and Wayland through eframe/winit.
+- Renderer: OpenGL through eframe's Glow backend. Vulkan is inspected by diagnostics but is not forced by NiceStudio.
+- Native file dialogs use the XDG Desktop Portal backend in rfd, with a desktop-supported fallback such as Zenity.
+- Settings use XDG config/state directories.
 
-```sh
-chmod +x ../NiceStudio
-../NiceStudio
-```
+## Features
 
-If automatic installation is unavailable, install the Tkinter package for your distribution and run the launcher again. Python 3 itself is still required.
+- Import exported Foundation dark/light themes and script editor color metadata.
+- Validate the Roblox Studio executable's expected markers and SHA-256 before applying or restoring.
+- Replace executable bytes through a temporary copy and atomic rename.
+- Back up and restore supported TTF/OTF fonts and QFont settings, with path traversal and SHA-256 validation.
+- Launch Roblox Studio through the official Vinegar Flatpak or a user-configured command.
+- Read-only Linux diagnostics through `--diagnostics`.
+- Optional experimental CPU monitor. It is disabled by default because it uses short SIGSTOP/SIGCONT pauses and can cause stutter.
 
 ## Build on Linux
 
-Install Rust, the musl target and the musl linker tools:
+On Ubuntu 22.04 or later, install native build dependencies:
 
 ```sh
-sudo apt-get install musl-tools
-rustup target add x86_64-unknown-linux-musl
-cargo build --release --target x86_64-unknown-linux-musl
-cp target/x86_64-unknown-linux-musl/release/NiceStudio ../NiceStudio
-chmod +x ../NiceStudio
+sudo apt-get install build-essential pkg-config libx11-dev libxkbcommon-dev libwayland-dev libegl1-mesa-dev libgl1-mesa-dev
 ```
 
-## Cross-build from Windows
+Then from the repository root:
 
-The repository workflow builds and tests the static Linux binary on Ubuntu using GitHub Actions. The main Windows C# WinForms interface has not been ported to Linux. This launcher opens the existing Linux/Vinegar companion and does not claim full WinForms parity.
+```sh
+./Linux/build-linux.sh
+```
+
+To build directly from this crate:
+
+```sh
+cargo fmt -- --check
+cargo test --locked
+cargo build --release --locked --target x86_64-unknown-linux-gnu
+```
+
+## Run
+
+```sh
+./target/x86_64-unknown-linux-gnu/release/NiceStudio --diagnostics
+./target/x86_64-unknown-linux-gnu/release/NiceStudio
+```
+
+The Roblox Studio runtime remains under Vinegar's control. NiceStudio does not install or replace Wine, DXVK, Vulkan drivers or system packages automatically.
+
+The main Windows application remains a separate C# WinForms build; this crate is the native Rust Linux application and does not imply complete feature parity with the Windows interface.

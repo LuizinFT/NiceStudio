@@ -5,7 +5,7 @@ Aplicativo para personalizar a **interface do próprio Roblox Studio** (painéis
 ## Pastas por sistema operacional
 
 - **Windows/** — contém `NiceStudio.exe` e seu arquivo de configuração `NiceStudio.exe.config`. Execute o aplicativo por essa pasta.
-- **Linux/** — contém `NiceStudio`, um binário ELF nativo de 64 bits para Linux x86_64, compilado em Rust como launcher do companion Vinegar; também inclui o código-fonte Python, o iniciador de compatibilidade e as instruções. O binário incorpora o script Python e usa Python 3 do sistema; antes de abrir a GUI, verifica o Tkinter e tenta instalá-lo com autorização do sistema quando ausente.
+- **Linux/** — contém o aplicativo Linux nativo em Rust (interface e núcleo), o código-fonte Cargo, o instalador de atalho POSIX e as instruções. O pacote de execução não requer Python nem Tkinter; usa X11/XWayland ou Wayland e os diálogos do XDG Desktop Portal quando disponíveis.
 
 Os arquivos-fonte ficam em `src`, os temas de reserva em `fallback`, a biblioteca nativa em `lib` e os mods em `Mods`. Versões antigas dos executáveis ficam em `backups/executables`, e ferramentas de teste ficam em `tools`. O script `build.ps1` gera o aplicativo em `Windows/NiceStudio.exe`.
 
@@ -116,11 +116,11 @@ Se o Roblox atualizar o Studio (nova pasta `version-*`), o patch antigo não val
 
 ## Integração Linux / Vinegar
 
-O executável principal continua sendo WinForms para Windows; ele não roda nativamente no Linux. Para usar os mesmos presets no Roblox Studio iniciado pelo Vinegar, escolha os temas no NiceStudio do Windows e clique em **Exportar para Linux / Vinegar**. O ZIP exportado inclui os arquivos Foundation escuro/claro e o utilitário `nicestudio_vinegar.py`.
+A interface principal do Windows continua em C# WinForms; o aplicativo Linux tem interface e núcleo próprios em Rust. Para usar os mesmos presets no Roblox Studio iniciado pelo Vinegar, escolha os temas no NiceStudio Windows e clique em **Exportar para Linux / Vinegar**. O ZIP exportado contém somente os temas Foundation escuro/claro, metadados e cores do editor de scripts. Baixe o aplicativo Linux na página [Releases](https://github.com/LuizinFT/NiceStudio/releases).
 
 No Linux:
-1. Extraia o ZIP em uma pasta.
-2. Para iniciar pelo terminal, execute `./NiceStudio` ou `./NiceStudio-Linux.sh`. Para criar um atalho no menu de aplicativos, execute uma vez `./install-desktop.sh`; ele gera um arquivo `.desktop` com o caminho absoluto da pasta extraída. Depois, abra **NiceStudio** pelo menu do ambiente gráfico. O pacote oficial preserva as permissões Unix de execução. Se o gerenciador de arquivos remover essas permissões, execute `chmod +x NiceStudio NiceStudio-Linux.sh install-desktop.sh` e rode o instalador do atalho novamente. Se Tkinter estiver ausente, o launcher solicita autorização administrativa e tenta instalar o pacote da distribuição (apt, dnf, pacman, zypper ou apk), depois verifica novamente e abre a janela. Os comandos de terminal, como `python3 nicestudio_vinegar.py --help`, não precisam do Tkinter.
+1. Baixe e extraia o pacote `NiceStudio-Linux-x86_64` da página Releases.
+2. Execute `./NiceStudio`. Se necessário, use `chmod +x NiceStudio NiceStudio-Linux.sh install-desktop.sh`. Para criar um atalho, execute `./install-desktop.sh`; ele grava um `.desktop` com o caminho absoluto. O instalador é POSIX shell e não requer Python.
 3. O utilitário detecta o prefixo padrão do Vinegar Flatpak em `~/.var/app/org.vinegarhq.Vinegar/data/vinegar/prefixes/studio` (além de `~/.local/share/vinegar` e `$XDG_DATA_HOME/vinegar`). Se necessário, escolha manualmente a pasta `prefixes/studio`.
 4. Para iniciar o Studio, o utilitário procura o Vinegar de várias formas: Flatpak (`flatpak run org.vinegarhq.Vinegar studio run`), comando `vinegar` no `PATH` (ou em `~/.local/bin`, `~/bin`, `~/.cargo/bin`) e um **comando personalizado** salvo na configuração (`~/.config/nicestudio-vinegar/config.json`, campo `VinegarCommand`, ou `--vinegar-command`). Se um formato falhar, os demais são testados e a mensagem final mostra o erro de cada tentativa — resolvendo o caso em que o NiceStudio não abria o executável do Vinegar.
 5. Selecione o pacote ZIP, clique em **Aplicar tema e cores dos scripts** e use **Abrir Roblox Studio pelo Vinegar** para iniciar.
@@ -128,24 +128,24 @@ No Linux:
 
 Recursos adicionais do utilitário Linux:
 - **Cores dos scripts:** o ZIP já contém os temas finais com o esquema e os ajustes de cores do editor de scripts; o `metadata.json` registra `ScriptScheme`, `ScriptOverrides`, `FontFamily` e `FontStyle`.
-- **Limite de CPU (20%):** na aba **Iniciar Studio e CPU**, marque a opção para limitar o Studio (padrão 20% do total da máquina). O utilitário mede `/proc/stat` e `/proc/<pid>/stat` a cada 100 ms e aplica `SIGSTOP`/`SIGCONT` para manter a média abaixo do limite. Pode ser ativado antes ou depois de abrir o Studio; também existe o modo de terminal `python3 nicestudio_vinegar.py --cpu-cap --cpu-limit 20` (Ctrl+C encerra).
+- **Limite de CPU (experimental):** fica desativado por padrão. Quando ativado, usa pausas curtas SIGSTOP/SIGCONT; pode causar interrupções e exige manter a janela NiceStudio aberta. O limite de CPU está disponível na GUI e em `--cpu-cap --cpu-limit N` (Ctrl+C encerra).
 - **Fontes:** na aba **Fontes**, escolha um arquivo `.ttf`/`.otf` (por exemplo, uma cópia de `times.ttf`), o utilitário detecta o nome da família pelo próprio arquivo, substitui os arquivos `BuilderSans-*`, `BuilderMono-*`, `BuilderExtended-*` e `FiraMono-*` de `StudioFonts/` e `content/fonts/` da versão do Studio e atualiza os `QFont` do `GlobalSettings_13.xml` dos usuários do prefixo. **Restaurar fontes originais** recupera o backup guardado em `~/.local/state/nicestudio-vinegar/<hash>/<versão>/fonts-backup/`.
-- **Linha de comando:** `--apply`, `--restore`, `--launch`, `--detect-vinegar`, `--vinegar-command "…"`, `--cpu-cap`, `--cpu-limit N`, `--font arquivo.ttf --font-family "Nome"`, `--restore-fonts`, `--gui`.
+- **Linha de comando:** `--apply --package arquivo.zip`, `--restore`, `--launch`, `--detect-vinegar`, `--diagnostics`, `--vinegar-command "…"`, `--cpu-cap --cpu-limit N`, `--font arquivo.ttf --font-family "Nome"`, `--restore-fonts`, `--gui`.
 
 O utilitário verifica se o Studio está fechado, exige exatamente dois marcadores de tema no executável e guarda o hash SHA-256 e cópias dos arquivos de tema anteriores. Se a versão do Studio mudar ou o executável deixar de corresponder ao backup, a restauração é recusada para evitar sobrescrever uma atualização. O estado de restauração fica em `~/.local/state/nicestudio-vinegar/` (ou em `$XDG_STATE_HOME`, quando definida).
 
-**Escopo atual no Linux:** a integração aplica os dois temas Foundation (incluindo as cores do editor de scripts), redireciona o caminho de tema do Studio dentro do prefixo Wine, pode substituir as fontes do Studio com backup e limita a CPU do Studio. Ela não modifica módulos internos `.rbxm` nem desativa verificações de integridade; por isso, Ribbon, Toolbox, Terrain, Asset Manager e notificações que usam módulos próprios podem manter algumas cores originais. O arquivo `Linux/NiceStudio` é um binário ELF x86_64, compilado em Rust para musl, que incorpora e extrai o companion Python para o cache do usuário. O runtime ainda requer Python 3; o launcher verifica Tkinter e tenta instalá-lo com autorização do sistema quando necessário.
+**Escopo atual no Linux:** a aplicação Rust aplica temas Foundation e cores do editor de scripts, gerencia as fontes suportadas, inicia o Studio pelo Vinegar e oferece um limitador de CPU experimental. Não modifica módulos internos `.rbxm`, não desativa verificações de integridade e não altera automaticamente Wine, DXVK, Vulkan ou drivers gráficos. O binário Linux é distribuído em pacote próprio e não inclui arquivos Python.
 
 ## Limitações (comportamento real observado nesta versão do Studio)
 
 - **Seguem o tema:** painéis Explorer, Properties e Saída (Output), abas de documento, menus/diálogos (Qt) e, após o patch dos plugins internos, Ribbon, Toolbox, Terrain Editor, Asset Manager e notificações.
 - Alguns elementos internos ainda podem manter cores próprias quando usam valores fixos fora da paleta reconhecida pelo NiceStudio; a compatibilidade é conferida por versão dos módulos.
 - A **base Escuro/Claro** do tema é decidida pelo próprio Studio (configurações do Studio). O seletor de preset de interface foi substituído pelo personalizador de cores do editor de scripts; feche o Studio, escolha as cores dos scripts e clique em **Aplicar tema** antes de reabri-lo.
-- O limite de CPU de 20% reduz o desempenho do Studio quando ele tenta usar mais que isso (a interface e o editor ficam mais lentos em troca do teto de uso). O monitor precisa estar em execução: no Windows ele é mantido pelo HKCU Run (`NiceStudio --mods-watch`); no Linux, pela janela do utilitário aberta ou pelo modo `--cpu-cap`.
+- O limitador Linux de CPU é experimental, usa pausas SIGSTOP/SIGCONT e fica desativado por padrão; pode causar interrupções. Mantenha o NiceStudio aberto enquanto estiver ativo. No Windows, o monitor separado é mantido pelo HKCU Run (`NiceStudio --mods-watch`).
 - A troca de fonte substitui os arquivos de fonte do Studio (Builder/Fira) e as preferências `QFont`; faça com o Studio fechado e use **Restaurar fontes originais** para voltar ao padrão. Fontes `.ttc` (coleções) não são usadas.
 - Se o Roblox Studio atualizar para uma nova versão, reaplique o tema e a fonte: o backup de fontes é feito por versão do Studio.
 - No editor 3D (viewport), as cores do cenário/projeto não são afetadas — só a interface do programa.
-- **Vinegar/Linux:** o aplicativo principal em C# WinForms ainda não foi integralmente portado para Linux. O binário `Linux/NiceStudio` é um launcher ELF nativo em Rust para o companion Linux já existente; ele incorpora a implementação Python e oferece acesso às funções de tema, fontes, inicialização pelo Vinegar e limite de CPU. Python 3 continua sendo requisito; Tkinter é verificado pelo launcher e instalado por meio do gerenciador de pacotes com autorização administrativa quando ausente. O pacote Linux não modifica plugins internos `.rbxm`.
+- **Vinegar/Linux:** a interface principal Windows permanece em C# WinForms, enquanto o aplicativo Linux é uma implementação nativa separada em Rust. Ele oferece temas, fontes, inicialização pelo Vinegar, diagnóstico de compatibilidade e um limitador de CPU experimental. O pacote Linux não exige Python/Tkinter e não modifica plugins internos `.rbxm`.
 
 ## Restaurar o original
 

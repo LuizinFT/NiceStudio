@@ -8,7 +8,7 @@ New-Item -ItemType Directory -Force -Path $windowsDir | Out-Null
 $out = Join-Path $windowsDir "NiceStudio.exe"
 $fallback = Join-Path $root "fallback"
 $logo = Join-Path $root "NiceStudioLogo.png"
-$vinegarHelper = Join-Path $root "Linux\nicestudio_vinegar.py"
+
 $config = Join-Path $windowsDir "NiceStudio.exe.config"
 
 $cscCandidates = @(
@@ -29,7 +29,7 @@ if (-not (Test-Path $dark)) { throw "fallback\FoundationDarkTheme.json ausente" 
 if (-not (Test-Path $light)) { throw "fallback\FoundationLightTheme.json ausente" }
 if (-not (Test-Path $zstd)) { throw "lib\libzstd.dll ausente" }
 if (-not (Test-Path $logo)) { throw "NiceStudioLogo.png ausente" }
-if (-not (Test-Path $vinegarHelper)) { throw "Linux\nicestudio_vinegar.py ausente; o pacote Linux/Vinegar nao sera incorporado." }
+
 if (-not (Test-Path $config)) { throw "NiceStudio.exe.config ausente" }
 
 $refs = @(
@@ -43,8 +43,7 @@ $argsList = @(
     "/resource:$dark,StudioChroma.Fallback.FoundationDarkTheme.json",
     "/resource:$light,StudioChroma.Fallback.FoundationLightTheme.json",
     "/resource:$zstd,StudioChroma.Native.libzstd.dll",
-    "/resource:$logo,NiceStudio.Logo.png",
-    "/resource:$vinegarHelper,StudioChroma.Vinegar.LinuxHelper.py"
+    "/resource:$logo,NiceStudio.Logo.png"
 ) + $refs + $files
 
 & $csc @argsList
