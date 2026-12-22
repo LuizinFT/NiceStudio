@@ -2,7 +2,7 @@
 set -eu
 
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
-DATA_HOME="\${XDG_DATA_HOME:-\${HOME:?HOME is not set}/.local/share}"
+DATA_HOME="${XDG_DATA_HOME:-${HOME:?HOME is not set}/.local/share}"
 APPLICATIONS_DIR="$DATA_HOME/applications"
 DESKTOP_FILE="$APPLICATIONS_DIR/nicestudio.desktop"
 EXECUTABLE="$SCRIPT_DIR/NiceStudio"

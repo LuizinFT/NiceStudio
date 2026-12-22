@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 25
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Install native GUI build and smoke-test dependencies
         run: |
@@ -105,6 +105,7 @@ jobs:
           "$package_dir/install-desktop.sh"
           desktop_file="$XDG_DATA_HOME/applications/nicestudio.desktop"
           test -f "$desktop_file"
+          cat "$desktop_file"
           desktop-file-validate "$desktop_file"
           grep -F 'NiceStudio package with spaces/NiceStudio' "$desktop_file"
           "$package_dir/NiceStudio-Linux.sh" --version
