@@ -1,0 +1,32 @@
+O NiceStudio lê as subpastas desta pasta. Para que um mod apareça na aba Mods, crie uma pasta própria e coloque nela um manifesto mod.ini, os arquivos de recurso e uma imagem de pré-visualização opcional.
+
+Mod de plugin Roblox:
+Name=Nome do mod
+Description=Descrição curta
+Preview=preview.png
+PluginFile=MeuPlugin.plugin.lua
+InstallFile=NiceStudio_MeuPlugin.plugin.lua
+Source=https://endereco-da-fonte
+
+Player GIF externo:
+Name=Nome do player
+Description=Descrição curta
+Preview=preview.png
+Type=ExternalApp
+RuntimeMode=gif
+AssetFile=arquivo inicial .gif (GIF)
+
+Oneko externo:
+Name=Oneko
+Description=Gato animado que segue o ponteiro
+Preview=preview.gif
+Type=ExternalApp
+RuntimeMode=oneko
+AssetDirectory=images
+Source=https://github.com/glreno/oneko
+
+O Oneko aparece após o Roblox Studio criar uma janela principal visível. O overlay é transparente e não captura cliques nem o foco do teclado. Ao clicar no X nativo da janela do Roblox Studio ou pressionar Alt+F4, o processo do Studio termina e o monitor encerra automaticamente o gato. Ele volta a aparecer na próxima abertura do Studio.
+
+O player GIF permanece recortado dentro da área cliente do Roblox Studio. Para a playlist GIF, coloque arquivos .gif em Mods\GIF Aleatório\gifs antes de instalar, ou em %LOCALAPPDATA%\NiceStudio\ModsRuntime\Gif\gifs.
+
+Na aba Mods, clique em Atualizar lista depois de adicionar pastas. Plugins Roblox são copiados para %LOCALAPPDATA%\Roblox\Plugins. O Oneko e o player GIF são executados pelo runtime do NiceStudio, sem plugin Lua separado.

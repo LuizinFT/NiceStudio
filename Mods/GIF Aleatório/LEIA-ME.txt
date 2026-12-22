@@ -1,0 +1,18 @@
+GIFs ALEATÓRIOS — PLAYER DENTRO DO ROBLOX STUDIO
+
+- O player é uma janela-filha do Roblox Studio, recortada pelos limites da área cliente do Studio, exibida quando o Studio está aberto.
+- A janela pode ser arrastada pela barra de título e redimensionada até 200 × 200 pixels, mas não pode sair dos limites do Studio.
+- O GIF atual toca até o fim (somando o tempo de cada quadro); em seguida o player escolhe aleatoriamente outro GIF da pasta, sem repetir o mesmo consecutivamente quando há mais de um.
+- A playlist é controlada pelo documento "gifs\GIFs personalizados.txt": somente links ou nomes de arquivos GIF listados nele são reproduzidos. GIFs não listados permanecem na pasta, mas ficam fora da rotação.
+- Não existe GIF padrão fora da seleção: somente os itens indicados no documento personalizado fazem parte da playlist.
+
+GIFS INCLUÍDOS (pasta "gifs")
+- 7 GIFs baixados das fontes listadas em sources.txt: markus-dbh, chatgpt-jarvis, giphy-6YFD0qxO6Oq72zCYud, chatgpt-cheating, team-fortress-2, ben-stone-treasure e speed-not-to-laugh.
+- Para selecionar um GIF local, escreva somente o nome do arquivo .gif em uma linha do documento. Para selecionar um GIF da internet, cole o link em uma linha. Cada linha válida adiciona um item à rotação aleatória.
+
+GIFS PERSONALIZADOS POR URL
+- Abra "gifs\\GIFs personalizados.txt" e cole uma URL pública por linha.
+- Aceita links diretos para arquivos GIF e páginas públicas de Giphy/Tenor quando os metadados apontam para um GIF animado. O GIF "Ohio Impressed Ishowspeed" foi adicionado a esta pasta por um link direto do Tenor.
+- Salve o arquivo; o NiceStudio sincroniza os links automaticamente. Ao iniciar cada nova sessão do Roblox Studio, ele também verifica novamente todos os links antes de abrir o player. Somente os itens listados no documento serão reproduzidos; links recusados pelo provedor ficam indisponíveis até serem substituídos por URLs compatíveis ou uma integração autorizada.
+- Limite: 10 URLs por atualização e 20 MB por GIF. URLs que entregam MP4/WEBP ou não exponham uma imagem GIF serão ignoradas.
+- Páginas do KLIPY não são importadas diretamente: o acesso oficial exige API/atribuição e autorização prévia para integrações personalizadas; a combinação com outras fontes também requer consentimento escrito. Não tente contornar respostas 403.

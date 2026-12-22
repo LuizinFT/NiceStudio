@@ -1,0 +1,12 @@
+INTEGRAÇÃO KLIPY — AGUARDANDO AUTORIZAÇÃO
+
+Este mod não lê nem utiliza uma chave KLIPY neste momento.
+O link original de página do KLIPY não foi importado porque respondeu HTTP 403.
+
+Antes de adicionar uma integração, é necessário obter orientação/aprovação prévia do KLIPY para este player personalizado. Como a playlist atual mistura GIFs de várias fontes, também é necessário consentimento escrito para combinar conteúdo KLIPY com outras fontes.
+
+Contato oficial: developers@klipy.com
+Documentação: https://docs.klipy.com/
+Painel de parceiros: https://partner.klipy.com/
+
+Não cole uma chave neste arquivo até a aprovação e a implementação autorizada.

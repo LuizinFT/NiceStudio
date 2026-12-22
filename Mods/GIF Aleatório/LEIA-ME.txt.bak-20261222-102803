@@ -1,0 +1,17 @@
+GIFs ALEATÓRIOS — PLAYER DENTRO DO ROBLOX STUDIO
+
+- O player é uma janela-filha do Roblox Studio, recortada pelos limites da área cliente do Studio, exibida quando o Studio está aberto.
+- A janela pode ser arrastada pela barra de título e redimensionada até 200 × 200 pixels, mas não pode sair dos limites do Studio.
+- O GIF atual toca até o fim (somando o tempo de cada quadro); em seguida o player escolhe aleatoriamente outro GIF da pasta, sem repetir o mesmo consecutivamente quando há mais de um.
+- O player volta a consultar a pasta no fim de cada animação. Arquivos .gif novos colocados em %LOCALAPPDATA%\NiceStudio\ModsRuntime\Gif\gifs entram na rotação automaticamente.
+- O GIF original cyberleekedit.gif continua como primeiro item da playlist.
+
+GIFS INCLUÍDOS (pasta "gifs")
+- 7 GIFs baixados das fontes listadas em sources.txt: markus-dbh, chatgpt-jarvis, giphy-6YFD0qxO6Oq72zCYud, chatgpt-cheating, team-fortress-2, ben-stone-treasure e speed-not-to-laugh.
+- Para incluir arquivos antes de instalar, coloque-os em "gifs" ao lado deste README e depois instale o mod.
+
+GIFS PERSONALIZADOS POR URL
+- Abra "gifs\\GIFs personalizados.txt" e cole uma URL pública por linha.
+- Aceita links diretos de arquivos GIF e páginas públicas de Giphy, Tenor ou Klipy quando os metadados da página apontam para um GIF animado.
+- Salve o arquivo e, no NiceStudio > Mods, clique em "Atualizar GIFs" no cartão deste mod. As imagens baixadas entram na rotação automática.
+- Limite: 10 URLs por atualização e 20 MB por GIF. URLs que entregam MP4/WEBP ou não exponham uma imagem GIF serão ignoradas.

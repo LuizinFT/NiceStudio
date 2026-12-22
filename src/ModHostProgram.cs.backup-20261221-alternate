@@ -1,0 +1,46 @@
+using System;
+using System.Windows.Forms;
+
+namespace StudioChroma
+{
+    internal static class ModHostProgram
+    {
+        [STAThread]
+        private static void Main(string[] args)
+        {
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            try
+            {
+                if (args == null || args.Length == 0) return;
+
+                if (string.Equals(args[0], "--host", StringComparison.OrdinalIgnoreCase))
+                {
+                    ModHost.RunWatcher();
+                    return;
+                }
+
+                int studioPid;
+                if (args.Length >= 4 &&
+                    int.TryParse(args[1], out studioPid) &&
+                    string.Equals(args[0], "--oneko", StringComparison.OrdinalIgnoreCase))
+                {
+                    ModHost.RunOneko(studioPid, args[2], args[3]);
+                    return;
+                }
+
+                if (args.Length >= 4 &&
+                    int.TryParse(args[1], out studioPid) &&
+                    string.Equals(args[0], "--gif", StringComparison.OrdinalIgnoreCase))
+                {
+                    ModHost.RunGif(studioPid, args[2], args[3]);
+                    return;
+                }
+            }
+            catch (Exception ex)
+            {
+                ModHost.Log("Falha no executável auxiliar: " + ex);
+            }
+        }
+    }
+}

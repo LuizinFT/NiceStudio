@@ -1,0 +1,22 @@
+# Build output and IDE-generated files
+**/bin/
+**/obj/
+**/target/
+.vs/
+**/.vs/
+
+# Python cache and virtual environments
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Temporary files and local logs
+*.tmp
+*.temp
+*.log
+Thumbs.db
+.DS_Store

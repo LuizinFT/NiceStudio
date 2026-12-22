@@ -1,0 +1,15 @@
+# CONFIGURACAO DO MOD ONEKO
+# Edite os numeros abaixo e salve o arquivo.
+# As mudancas sao aplicadas na proxima inicializacao do Oneko.
+
+# Distancia entre o gato e o cursor:
+# nivel 1 = padrao (32 pixels)
+# nivel 2 = distancia media (64 pixels)
+# nivel 3 = longe (100 pixels)
+Distancia=2
+
+# Velocidade do gato:
+# nivel 1 = padrao
+# nivel 2 = um pouco rapido em relacao ao padrao
+# nivel 3 = rapido
+Velocidade=3

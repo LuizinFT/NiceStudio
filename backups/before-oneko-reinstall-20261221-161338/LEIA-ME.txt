@@ -1,0 +1,23 @@
+O NiceStudio lê as subpastas desta pasta. Para que um mod apareça na aba Mods, crie uma pasta própria e coloque nela um manifesto mod.ini, os arquivos de recurso e uma imagem de pré-visualização opcional.
+
+Mod de plugin Roblox:
+Name=Nome do mod
+Description=Descrição curta
+Preview=preview.png
+PluginFile=MeuPlugin.plugin.lua
+InstallFile=NiceStudio_MeuPlugin.plugin.lua
+Source=https://endereco-da-fonte
+
+Player GIF externo:
+Name=Nome do player
+Description=Descrição curta
+Preview=preview.png
+Type=ExternalApp
+RuntimeMode=gif
+AssetFile=arquivo inicial .gif (GIF)
+
+O player GIF é uma janela-filha do Roblox Studio e permanece recortado dentro dos limites da área cliente. Ele aparece quando a janela principal do Studio fica disponível, funciona maximizado ou restaurado e é encerrado com o Studio.
+
+Para a playlist GIF, coloque arquivos .gif em Mods\GIF Aleatório\gifs antes de instalar. Também é possível adicionar arquivos diretamente em %LOCALAPPDATA%\NiceStudio\ModsRuntime\Gif\gifs; o player volta a ler essa pasta sempre que a animação atual termina.
+
+Na aba Mods, clique em Atualizar lista depois de adicionar pastas. Os plugins Roblox são copiados para %LOCALAPPDATA%\Roblox\Plugins. O player GIF é copiado para o runtime do NiceStudio.

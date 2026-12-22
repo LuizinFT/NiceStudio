@@ -1,0 +1,1 @@
+https://tenor.googleapis.com/v2/media?id=14773208479023737145&format=optimizedgif&client_key=tenor_web&appversion=browser-r261215-1&access_token=COLOQUE_SEU_TOKEN_AQUI&key=COLOQUE_SUA_CHAVE_AQUI

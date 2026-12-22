@@ -1,0 +1,37 @@
+GIFs PERSONALIZADOS — NICESTUDIO
+
+Cole UMA URL por linha. O NiceStudio importa essas URLs para a playlist local de GIFs quando você clicar em "Atualizar GIFs" na página Mods.
+
+Formatos aceitos:
+- Link direto para um arquivo .gif (Giphy, Tenor, Klipy ou outro site).
+- Link de uma página pública do Giphy, Tenor ou Klipy quando ela disponibilizar a imagem GIF nos metadados og:image ou twitter:image.
+
+Limites e observações:
+- Até 10 URLs por atualização.
+- Cada arquivo pode ter no máximo 20 MB.
+- Use links públicos começando com http:// ou https://.
+- A imagem final precisa ser GIF animado. Links que entregam MP4, WEBP ou apenas uma página sem imagem GIF direta serão ignorados.
+- Uma URL por linha. Linhas iniciadas por #, ; ou // são comentários.
+- Para aplicar mudanças, salve este arquivo e clique em "Atualizar GIFs" no cartão do mod GIFs Aleatórios.
+
+EXEMPLOS (substitua pelos seus links; mantenha uma URL por linha):
+https://klipy.com/gifs/markus-dbh-Snn
+https://klipy.com/gifs/chatgpt-jarvis
+https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExazkxMnQ5MDhwMXI2cWdscnBldm80ZmJyYWx6YjR2c3J6amltYnVidiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/6YFD0qxO6Oq72zCYud/giphy.gif
+https://klipy.com/gifs/chatgpt-cheating-cheating
+https://klipy.com/gifs/team-fortress-2-tf2-44
+https://klipy.com/gifs/i-found-treasure-ben-stone
+https://klipy.com/gifs/speed-trying-not-to-laugh-speed-meme
+https://klipy.com/gifs/seal-lets-take-a-look
+https://klipy.com/gifs/roblox-studio-11
+https://klipy.com/gifs/roblox-dev
+https://klipy.com/gifs/scooter-hitting-knee-roblox
+https://klipy.com/gifs/fireplace-roblox
+https://klipy.com/gifs/david-baszucki-dave
+https://klipy.com/gifs/dog-meme-309
+https://klipy.com/gifs/i-am-a-fucking-developer
+https://klipy.com/gifs/tas-subway-surfers
+https://klipy.com/gifs/brian-family-guy-1
+https://klipy.com/gifs/no-coin-subway-surfers
+
+[executed on device: DESKTOP-URQET71 (a6566f6e-2931-4156-a809-ab93f4535978)]

@@ -1,0 +1,234 @@
+use std::env;
+use std::ffi::OsStr;
+use std::fs;
+use std::path::PathBuf;
+use std::process::{Command, ExitCode, Stdio};
+
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
+
+const EMBEDDED_SCRIPT: &str = include_str!("../../nicestudio_vinegar.py");
+
+fn command_exists(name: &str) -> bool {
+    Command::new("sh")
+        .args([
+            "-c",
+            "command -v \"$1\" >/dev/null 2>&1",
+            "nicestudio",
+            name,
+        ])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|status| status.success())
+        .unwrap_or(false)
+}
+
+fn tkinter_available(python: &str) -> bool {
+    Command::new(python)
+        .args(["-c", "import tkinter; import _tkinter"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|status| status.success())
+        .unwrap_or(false)
+}
+
+fn is_root() -> bool {
+    fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|contents| {
+            contents
+                .lines()
+                .find(|line| line.starts_with("Uid:"))
+                .and_then(|line| line.split_whitespace().nth(1))
+                .map(|uid| uid == "0")
+        })
+        .unwrap_or(false)
+}
+
+fn tkinter_install_plan() -> Option<(&'static str, &'static str)> {
+    if command_exists("apt-get") {
+        Some((
+            "apt-get update && apt-get install -y python3-tk",
+            "sudo apt-get update && sudo apt-get install -y python3-tk",
+        ))
+    } else if command_exists("dnf") {
+        Some((
+            "dnf install -y python3-tkinter",
+            "sudo dnf install -y python3-tkinter",
+        ))
+    } else if command_exists("pacman") {
+        Some((
+            "pacman -S --needed --noconfirm tk",
+            "sudo pacman -S --needed tk",
+        ))
+    } else if command_exists("zypper") {
+        Some((
+            "zypper --non-interactive install python3-tk",
+            "sudo zypper install python3-tk",
+        ))
+    } else if command_exists("apk") {
+        Some((
+            "apk add py3-tkinter tcl tk",
+            "sudo apk add py3-tkinter tcl tk",
+        ))
+    } else {
+        None
+    }
+}
+
+fn ensure_tkinter(python: &str) -> Result<(), String> {
+    if tkinter_available(python) {
+        return Ok(());
+    }
+
+    eprintln!(
+        "NiceStudio: Tkinter não foi encontrado. Vou tentar instalar o componente gráfico necessário."
+    );
+
+    let (install_command, manual_command) = tkinter_install_plan().ok_or_else(|| {
+        "Tkinter não está disponível e não reconheci um gerenciador de pacotes compatível.\n         Instale o pacote Tkinter da sua distribuição e execute NiceStudio novamente."
+            .to_string()
+    })?;
+
+    let mut installer = if is_root() {
+        let mut command = Command::new("sh");
+        command.args(["-c", install_command]);
+        command
+    } else if command_exists("pkexec") {
+        let mut command = Command::new("pkexec");
+        command.args(["sh", "-c", install_command]);
+        command
+    } else if command_exists("sudo") {
+        let mut command = Command::new("sudo");
+        command.args(["sh", "-c", install_command]);
+        command
+    } else {
+        return Err(format!(
+            "Tkinter não está instalado e não encontrei pkexec/sudo para solicitar autorização.\n             Abra um terminal e execute:\n  {manual_command}\n             Depois, abra o NiceStudio novamente."
+        ));
+    };
+
+    let status = installer.status().map_err(|error| {
+        format!(
+            "Não consegui iniciar a instalação automática do Tkinter: {error}\n             Para instalar manualmente, execute:\n  {manual_command}"
+        )
+    })?;
+
+    if !status.success() {
+        return Err(format!(
+            "A instalação automática do Tkinter não foi concluída (código: {}).\n             Autorize a instalação na janela do sistema ou execute manualmente:\n  {manual_command}",
+            status
+                .code()
+                .map_or_else(|| "desconhecido".to_string(), |code| code.to_string())
+        ));
+    }
+
+    if !tkinter_available(python) {
+        return Err(
+            "O gerenciador de pacotes concluiu a instalação, mas o Python selecionado ainda não consegue importar Tkinter.\n             Verifique se a variável PYTHON aponta para o Python do sistema e tente novamente."
+                .to_string(),
+        );
+    }
+
+    eprintln!("NiceStudio: Tkinter instalado e verificado. Abrindo a interface...");
+    Ok(())
+}
+
+fn cache_script_path() -> Result<PathBuf, String> {
+    let cache_root = env::var_os("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")))
+        .ok_or_else(|| {
+            "Não foi possível localizar a pasta pessoal para criar o cache do NiceStudio."
+                .to_string()
+        })?;
+
+    let app_dir = cache_root.join("nicestudio-vinegar").join("embedded");
+    fs::create_dir_all(&app_dir)
+        .map_err(|e| format!("Não foi possível criar o cache do NiceStudio: {e}"))?;
+
+    #[cfg(unix)]
+    fs::set_permissions(&app_dir, fs::Permissions::from_mode(0o700))
+        .map_err(|e| format!("Não foi possível proteger a pasta de cache: {e}"))?;
+
+    let script_path = app_dir.join("nicestudio_vinegar.py");
+    let current = fs::read_to_string(&script_path).ok();
+    if current.as_deref() != Some(EMBEDDED_SCRIPT) {
+        let temporary = app_dir.join("nicestudio_vinegar.py.tmp");
+        fs::write(&temporary, EMBEDDED_SCRIPT)
+            .map_err(|e| format!("Não foi possível extrair o módulo Linux incorporado: {e}"))?;
+
+        #[cfg(unix)]
+        fs::set_permissions(&temporary, fs::Permissions::from_mode(0o600))
+            .map_err(|e| format!("Não foi possível proteger o módulo extraído: {e}"))?;
+
+        fs::rename(&temporary, &script_path)
+            .map_err(|e| format!("Não foi possível atualizar o módulo incorporado: {e}"))?;
+    }
+
+    Ok(script_path)
+}
+
+fn python_command() -> String {
+    env::var("PYTHON").unwrap_or_else(|_| "python3".to_string())
+}
+
+fn run() -> Result<i32, String> {
+    let python = python_command();
+    let arguments: Vec<_> = env::args_os().skip(1).collect();
+    let shows_help = arguments
+        .iter()
+        .any(|arg| arg == OsStr::new("--help") || arg == OsStr::new("-h"));
+    let exits_before_gui = arguments
+        .iter()
+        .any(|arg| arg == OsStr::new("--detect-vinegar") || arg == OsStr::new("--cpu-cap"));
+    let opens_gui = !exits_before_gui
+        && (arguments.is_empty() || arguments.iter().any(|arg| arg == OsStr::new("--gui")));
+
+    let probe = Command::new(&python)
+        .args(["-c", "import sys; print(sys.version.split()[0])"])
+        .output()
+        .map_err(|e| {
+            format!(
+                "O NiceStudio precisa do Python 3 para executar o módulo Linux.\n                 Não consegui iniciar '{python}': {e}\n                 Instale Python 3 ou ajuste a variável PYTHON."
+            )
+        })?;
+
+    if !probe.status.success() {
+        let detail = String::from_utf8_lossy(&probe.stderr).trim().to_string();
+        return Err(format!(
+            "'{python}' não conseguiu iniciar o Python 3. {}",
+            if detail.is_empty() {
+                String::new()
+            } else {
+                format!("Detalhe: {detail}")
+            }
+        ));
+    }
+
+    // CLI commands do not need Tkinter. Only prepare the GUI dependency when a window is requested.
+    if opens_gui && !shows_help {
+        ensure_tkinter(&python)?;
+    }
+
+    let script = cache_script_path()?;
+    let status = Command::new(&python)
+        .arg(&script)
+        .args(arguments)
+        .status()
+        .map_err(|e| format!("Não foi possível iniciar o NiceStudio Linux: {e}"))?;
+
+    Ok(status.code().unwrap_or(1))
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(code) => ExitCode::from(code.clamp(0, 255) as u8),
+        Err(message) => {
+            eprintln!("NiceStudio: {message}");
+            ExitCode::from(1)
+        }
+    }
+}

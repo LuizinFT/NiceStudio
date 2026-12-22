@@ -1,0 +1,525 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.IO;
+using System.Threading;
+using System.Windows.Forms;
+using Timer = System.Windows.Forms.Timer;
+
+namespace StudioChroma
+{
+    internal static class ModHost
+    {
+        private static string InstalledRoot
+        {
+            get
+            {
+                return Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "NiceStudio", "Mods");
+            }
+        }
+
+        internal static void RunWatcher()
+        {
+            Application.Run(new WatcherContext());
+        }
+
+        internal static void RunOneko(int studioPid, string imagesDirectory, string marker)
+        {
+            Application.Run(new OnekoForm(studioPid, imagesDirectory, marker));
+        }
+
+        internal static void RunGif(int studioPid, string gifPath, string marker)
+        {
+            Application.Run(new GifForm(studioPid, gifPath, marker));
+        }
+
+        internal static bool IsStudioAlive(int pid)
+        {
+            try
+            {
+                using (Process p = Process.GetProcessById(pid))
+                {
+                    if (p.HasExited) return false;
+                    string name = p.ProcessName;
+                    return string.Equals(name, "RobloxStudioBeta", StringComparison.OrdinalIgnoreCase) ||
+                           string.Equals(name, "RobloxStudio", StringComparison.OrdinalIgnoreCase);
+                }
+            }
+            catch { return false; }
+        }
+
+        internal static void Log(string message)
+        {
+            try
+            {
+                string dir = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "NiceStudio");
+                Directory.CreateDirectory(dir);
+                File.AppendAllText(
+                    Path.Combine(dir, "ModRuntime.log"),
+                    DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " " + message + Environment.NewLine,
+                    new System.Text.UTF8Encoding(false));
+            }
+            catch { }
+        }
+
+        private sealed class InstalledMod
+        {
+            public string Folder;
+            public string Mode;
+            public string Asset;
+            public string Marker;
+        }
+
+        private static List<InstalledMod> ReadInstalledMods()
+        {
+            List<InstalledMod> result = new List<InstalledMod>();
+            if (!Directory.Exists(InstalledRoot)) return result;
+
+            foreach (string folder in Directory.GetDirectories(InstalledRoot))
+            {
+                string marker = Path.Combine(folder, ".nicestudio-installed");
+                if (!File.Exists(marker)) continue;
+                try
+                {
+                    Dictionary<string, string> data = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (string line in File.ReadAllLines(marker))
+                    {
+                        int split = line.IndexOf('=');
+                        if (split <= 0) continue;
+                        data[line.Substring(0, split).Trim()] = line.Substring(split + 1).Trim();
+                    }
+
+                    string mode = data.ContainsKey("Mode") ? data["Mode"].ToLowerInvariant() : "";
+                    string asset = data.ContainsKey("Asset") ? data["Asset"] : "";
+                    if (mode != "oneko" && mode != "gif") continue;
+                    if (string.IsNullOrWhiteSpace(asset) || Path.GetFileName(asset) != asset && mode == "gif") continue;
+
+                    string payload = mode == "oneko"
+                        ? Path.Combine(folder, asset)
+                        : Path.Combine(folder, asset);
+                    if (mode == "oneko")
+                    {
+                        if (!Directory.Exists(payload)) continue;
+                        bool complete = true;
+                        for (int i = 1; i <= 32; i++)
+                            if (!File.Exists(Path.Combine(payload, i.ToString() + ".GIF"))) { complete = false; break; }
+                        if (!complete) continue;
+                    }
+                    else if (!File.Exists(payload)) continue;
+
+                    result.Add(new InstalledMod { Folder = folder, Mode = mode, Asset = payload, Marker = marker });
+                }
+                catch (Exception ex) { Log("Não foi possível ler mod instalado em " + folder + ": " + ex.Message); }
+            }
+            return result;
+        }
+
+        private sealed class ActiveHost
+        {
+            public int StudioPid;
+            public int HostPid;
+            public string Key;
+        }
+
+        private sealed class WatcherContext : ApplicationContext
+        {
+            private readonly Mutex _mutex;
+            private readonly bool _ownsMutex;
+            private readonly Timer _timer;
+            private readonly Dictionary<string, ActiveHost> _active = new Dictionary<string, ActiveHost>();
+            private int _idleTicks;
+
+            public WatcherContext()
+            {
+                bool created;
+                _mutex = new Mutex(true, @"Local\NiceStudioModRuntimeHost", out created);
+                _ownsMutex = created;
+                if (!created)
+                {
+                    ExitThread();
+                    return;
+                }
+
+                _timer = new Timer();
+                _timer.Interval = 1000;
+                _timer.Tick += Tick;
+                _timer.Start();
+                Tick(null, EventArgs.Empty);
+            }
+
+            private void Tick(object sender, EventArgs e)
+            {
+                List<InstalledMod> mods = ReadInstalledMods();
+                if (mods.Count == 0) _idleTicks++;
+                else _idleTicks = 0;
+
+                if (_idleTicks > 4)
+                {
+                    ExitThread();
+                    return;
+                }
+
+                HashSet<string> desired = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                Process[] studioProcesses;
+                try { studioProcesses = Process.GetProcessesByName("RobloxStudioBeta"); }
+                catch { studioProcesses = new Process[0]; }
+
+                foreach (Process studio in studioProcesses)
+                {
+                    try
+                    {
+                        if (studio.HasExited) continue;
+                        int pid = studio.Id;
+                        foreach (InstalledMod mod in mods)
+                        {
+                            string key = mod.Mode + "|" + pid.ToString() + "|" + mod.Marker;
+                            desired.Add(key);
+                            EnsureHost(key, mod, pid);
+                        }
+                    }
+                    catch (Exception ex) { Log("Erro ao monitorar Roblox Studio: " + ex.Message); }
+                    finally { studio.Dispose(); }
+                }
+
+                List<string> remove = new List<string>();
+                foreach (KeyValuePair<string, ActiveHost> item in _active)
+                {
+                    if (!desired.Contains(item.Key) || !IsProcessAlive(item.Value.HostPid))
+                    {
+                        if (!desired.Contains(item.Key)) StopProcess(item.Value.HostPid);
+                        remove.Add(item.Key);
+                    }
+                }
+                foreach (string key in remove) _active.Remove(key);
+            }
+
+            private void EnsureHost(string key, InstalledMod mod, int studioPid)
+            {
+                ActiveHost existing;
+                if (_active.TryGetValue(key, out existing))
+                {
+                    if (IsProcessAlive(existing.HostPid)) return;
+                    _active.Remove(key);
+                }
+
+                try
+                {
+                    string args = (mod.Mode == "oneko" ? "--oneko " : "--gif ") +
+                        studioPid.ToString() + " " + Quote(mod.Asset) + " " + Quote(mod.Marker);
+
+                    ProcessStartInfo info = new ProcessStartInfo();
+                    info.FileName = Application.ExecutablePath;
+                    info.Arguments = args;
+                    info.WorkingDirectory = Path.GetDirectoryName(Application.ExecutablePath);
+                    info.UseShellExecute = false;
+                    info.CreateNoWindow = true;
+                    info.WindowStyle = ProcessWindowStyle.Hidden;
+
+                    using (Process child = Process.Start(info))
+                    {
+                        if (child != null)
+                            _active[key] = new ActiveHost { StudioPid = studioPid, HostPid = child.Id, Key = key };
+                    }
+                }
+                catch (Exception ex) { Log("Não foi possível iniciar " + mod.Mode + " para o Studio " + studioPid + ": " + ex); }
+            }
+
+            private static string Quote(string value)
+            {
+                return "\"" + (value ?? "").Replace("\"", "\\\"") + "\"";
+            }
+
+            private static bool IsProcessAlive(int pid)
+            {
+                try { using (Process p = Process.GetProcessById(pid)) return !p.HasExited; }
+                catch { return false; }
+            }
+
+            private static void StopProcess(int pid)
+            {
+                try
+                {
+                    using (Process p = Process.GetProcessById(pid))
+                        if (!p.HasExited) p.Kill();
+                }
+                catch { }
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing)
+                {
+                    if (_timer != null) { _timer.Stop(); _timer.Dispose(); }
+                    if (_ownsMutex && _mutex != null)
+                    {
+                        try { _mutex.ReleaseMutex(); } catch { }
+                    }
+                    if (_mutex != null) _mutex.Dispose();
+                }
+                base.Dispose(disposing);
+            }
+        }
+
+        private abstract class OverlayForm : Form
+        {
+            protected readonly int StudioPid;
+            protected readonly string MarkerPath;
+            private readonly Timer _lifetime;
+
+            protected OverlayForm(int studioPid, string marker)
+            {
+                StudioPid = studioPid;
+                MarkerPath = marker;
+                _lifetime = new Timer();
+                _lifetime.Interval = 600;
+                _lifetime.Tick += delegate
+                {
+                    if (!IsStudioAlive(StudioPid) || !File.Exists(MarkerPath))
+                    {
+                        _lifetime.Stop();
+                        Close();
+                    }
+                };
+                _lifetime.Start();
+            }
+
+            protected override void OnFormClosed(FormClosedEventArgs e)
+            {
+                _lifetime.Stop();
+                _lifetime.Dispose();
+                base.OnFormClosed(e);
+            }
+        }
+
+        private sealed class OnekoForm : OverlayForm
+        {
+            private readonly Image[] _sprites = new Image[33];
+            private readonly Timer _animation;
+            private readonly int[] _idleFrames = new int[] {
+                31, 25, 31, 25, 31, 25, 31, 25, 31, 25,
+                27, 28, 27, 28, 27, 28, 26, 29, 30
+            };
+            private double _x;
+            private double _y;
+            private int _frame = 31;
+            private int _walkA = 5;
+            private int _walkB = 6;
+            private bool _walkAlternate;
+            private int _idleIndex;
+            private DateTime _lastFrame = DateTime.MinValue;
+
+            public OnekoForm(int studioPid, string imagesDirectory, string marker)
+                : base(studioPid, marker)
+            {
+                FormBorderStyle = FormBorderStyle.None;
+                ShowInTaskbar = false;
+                ShowIcon = false;
+                TopMost = true;
+                StartPosition = FormStartPosition.Manual;
+                BackColor = Color.Fuchsia;
+                TransparencyKey = Color.Fuchsia;
+                DoubleBuffered = true;
+                SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
+
+                for (int i = 1; i <= 32; i++)
+                {
+                    string spritePath = Path.Combine(imagesDirectory, i.ToString() + ".GIF");
+                    if (!File.Exists(spritePath)) throw new FileNotFoundException("Sprite original do Oneko ausente: " + spritePath);
+                    using (Image original = Image.FromFile(spritePath))
+                        _sprites[i] = new Bitmap(original);
+                }
+
+                Size = new Size(_sprites[1].Width, _sprites[1].Height);
+                Point cursor = Cursor.Position;
+                _x = cursor.X;
+                _y = cursor.Y;
+                Location = new Point(cursor.X - Width / 2, cursor.Y - Height / 2);
+
+                _animation = new Timer();
+                _animation.Interval = 50;
+                _animation.Tick += Animate;
+                _animation.Start();
+            }
+
+            protected override bool ShowWithoutActivation { get { return true; } }
+
+            protected override CreateParams CreateParams
+            {
+                get
+                {
+                    CreateParams cp = base.CreateParams;
+                    cp.ExStyle |= 0x00000080 | 0x00000020 | 0x00080000 | 0x08000000;
+                    return cp;
+                }
+            }
+
+            private void Animate(object sender, EventArgs e)
+            {
+                if (!IsStudioAlive(StudioPid) || !File.Exists(MarkerPath))
+                {
+                    Close();
+                    return;
+                }
+
+                Point cursor = Cursor.Position;
+                Rectangle work = Screen.FromPoint(cursor).WorkingArea;
+                double targetX = Math.Max(work.Left + Width / 2, Math.Min(work.Right - Width / 2, cursor.X));
+                double targetY = Math.Max(work.Top + Height / 2, Math.Min(work.Bottom - Height / 2, cursor.Y));
+                double dx = targetX - _x;
+                double dy = targetY - _y;
+                double distance = Math.Sqrt(dx * dx + dy * dy);
+                DateTime now = DateTime.UtcNow;
+
+                if (distance > 18.0)
+                {
+                    double theta = Math.Atan2(-dy, dx);
+                    double step = Math.Min(9.5, distance);
+                    _x += dx / distance * step;
+                    _y += dy / distance * step;
+                    ChooseWalkingDirection(theta);
+
+                    if ((now - _lastFrame).TotalMilliseconds >= 110)
+                    {
+                        _walkAlternate = !_walkAlternate;
+                        _frame = _walkAlternate ? _walkA : _walkB;
+                        _lastFrame = now;
+                    }
+                    _idleIndex = 0;
+                }
+                else if ((now - _lastFrame).TotalMilliseconds >= 230)
+                {
+                    if (_idleIndex < _idleFrames.Length)
+                        _frame = _idleFrames[_idleIndex++];
+                    else
+                        _frame = _frame == 29 ? 30 : 29;
+                    _lastFrame = now;
+                }
+
+                Location = new Point((int)Math.Round(_x - Width / 2.0), (int)Math.Round(_y - Height / 2.0));
+                Invalidate();
+            }
+
+            private void ChooseWalkingDirection(double theta)
+            {
+                double pi = Math.PI;
+                if (theta >= -pi / 8 && theta <= pi / 8) { _walkA = 5; _walkB = 6; }
+                else if (theta > pi / 8 && theta < 3 * pi / 8) { _walkA = 3; _walkB = 4; }
+                else if (theta >= 3 * pi / 8 && theta <= 5 * pi / 8) { _walkA = 1; _walkB = 2; }
+                else if (theta > 5 * pi / 8 && theta < 7 * pi / 8) { _walkA = 15; _walkB = 16; }
+                else if (theta >= 7 * pi / 8 || theta <= -7 * pi / 8) { _walkA = 13; _walkB = 14; }
+                else if (theta > -7 * pi / 8 && theta < -5 * pi / 8) { _walkA = 11; _walkB = 12; }
+                else if (theta >= -5 * pi / 8 && theta <= -3 * pi / 8) { _walkA = 9; _walkB = 10; }
+                else { _walkA = 7; _walkB = 8; }
+            }
+
+            protected override void OnPaintBackground(PaintEventArgs e) { }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                if (_frame < 1 || _frame > 32 || _sprites[_frame] == null) return;
+                e.Graphics.InterpolationMode = InterpolationMode.NearestNeighbor;
+                e.Graphics.PixelOffsetMode = PixelOffsetMode.Half;
+                e.Graphics.DrawImageUnscaled(_sprites[_frame], 0, 0);
+            }
+
+            protected override void OnFormClosed(FormClosedEventArgs e)
+            {
+                if (_animation != null) { _animation.Stop(); _animation.Dispose(); }
+                for (int i = 1; i <= 32; i++)
+                    if (_sprites[i] != null) _sprites[i].Dispose();
+                base.OnFormClosed(e);
+            }
+        }
+
+        private sealed class GifForm : OverlayForm
+        {
+            private readonly MemoryStream _imageStream;
+            private readonly Image _gif;
+            private readonly Timer _animation;
+
+            public GifForm(int studioPid, string gifPath, string marker)
+                : base(studioPid, marker)
+            {
+                if (!File.Exists(gifPath)) throw new FileNotFoundException("GIF do mod não encontrado.", gifPath);
+                _imageStream = new MemoryStream(File.ReadAllBytes(gifPath));
+                _gif = Image.FromStream(_imageStream, true, true);
+
+                Text = "NiceStudio · GIF";
+                FormBorderStyle = FormBorderStyle.SizableToolWindow;
+                ShowInTaskbar = false;
+                ShowIcon = false;
+                MaximizeBox = false;
+                MinimizeBox = false;
+                TopMost = true;
+                StartPosition = FormStartPosition.Manual;
+                BackColor = Color.FromArgb(20, 24, 35);
+                DoubleBuffered = true;
+                MinimumSize = new Size(80, 80);
+                MaximumSize = new Size(200, 200);
+                Size = new Size(200, 200);
+
+                Rectangle work = Screen.PrimaryScreen.WorkingArea;
+                Location = new Point(Math.Max(work.Left, work.Right - Width - 24), work.Top + 48);
+
+                ImageAnimator.Animate(_gif, FrameChanged);
+                _animation = new Timer();
+                _animation.Interval = 33;
+                _animation.Tick += delegate
+                {
+                    if (!IsStudioAlive(StudioPid) || !File.Exists(MarkerPath))
+                    {
+                        Close();
+                        return;
+                    }
+                    ImageAnimator.UpdateFrames(_gif);
+                    Invalidate();
+                };
+                _animation.Start();
+            }
+
+            private void FrameChanged(object sender, EventArgs e)
+            {
+                try
+                {
+                    if (!IsDisposed && IsHandleCreated)
+                    {
+                        if (InvokeRequired) BeginInvoke(new MethodInvoker(Invalidate));
+                        else Invalidate();
+                    }
+                }
+                catch { }
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                base.OnPaint(e);
+                e.Graphics.Clear(BackColor);
+                e.Graphics.SmoothingMode = SmoothingMode.HighQuality;
+                e.Graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                ImageAnimator.UpdateFrames(_gif);
+                Rectangle area = new Rectangle(8, 8, Math.Max(1, ClientSize.Width - 16), Math.Max(1, ClientSize.Height - 16));
+                e.Graphics.DrawImage(_gif, area);
+                using (Pen pen = new Pen(Color.FromArgb(100, 130, 165, 230)))
+                    e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
+            }
+
+            protected override void OnFormClosed(FormClosedEventArgs e)
+            {
+                if (_animation != null) { _animation.Stop(); _animation.Dispose(); }
+                if (_gif != null)
+                {
+                    try { ImageAnimator.StopAnimate(_gif, FrameChanged); } catch { }
+                    _gif.Dispose();
+                }
+                if (_imageStream != null) _imageStream.Dispose();
+                base.OnFormClosed(e);
+            }
+        }
+    }
+}
