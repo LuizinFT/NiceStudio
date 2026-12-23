@@ -1,5 +1,11 @@
 # NiceStudio 2026.12.23 (versão 1.2.1)
 
+## Publicação de distribuição corrigida (r1)
+- Nova release separada, com pacotes Windows e Linux e seus manifests SHA-256.
+- Corrige a permissão de execução do launcher Wine no Linux (modo Git 100755).
+- O pacote Linux inclui o executável Windows original, sua configuração e a pasta Mods.
+- Todos os downloads são reconstruídos e publicados pelos workflows desta release.
+
 ## Windows x64
 - Corrige o texto de status cortado na aba **Fontes**: mensagem mais curta, com quebra de linha e área de status ampliada.
 - O executável inclui metadados de versão 1.2.1.

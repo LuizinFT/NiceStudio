@@ -230,7 +230,7 @@ jobs:
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: v2026.12.23
+          RELEASE_TAG: v2026.12.23-r1
         shell: bash
         run: |
           set -euo pipefail
@@ -238,7 +238,7 @@ jobs:
             gh release create "$RELEASE_TAG" \
               --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" \
-              --title "NiceStudio 2026.12.23 (1.2.1)" \
+              --title "NiceStudio 2026.12.23 (1.2.1) - Distribuicao corrigida r1" \
               --notes-file RELEASE_NOTES_2026.12.23.md
           fi
           gh release upload "$RELEASE_TAG" \
