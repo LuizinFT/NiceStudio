@@ -1980,7 +1980,7 @@ namespace StudioChroma
             int ty = sizeY + Ui.S(52);
             int actionsTop = bottom - bh - Ui.S(34);
             int noteSpace = Math.Max(0, actionsTop - Ui.S(8) - ty);
-            int statusH = Math.Max(0, Math.Min(Ui.S(54), noteSpace - Ui.S(22)));
+            int statusH = Math.Max(0, Math.Min(Ui.S(72), noteSpace - Ui.S(22)));
             _lblFontsStatus.Bounds = new Rectangle(rx, ty, rightW, statusH);
             int appliedY = ty + statusH + Ui.S(2);
             int appliedH = Math.Max(0, Math.Min(Ui.S(20), actionsTop - Ui.S(6) - appliedY));
@@ -3328,7 +3328,7 @@ namespace StudioChroma
             string fam = SelectedFontFamily() ?? _profile.FontFamily ?? "Times New Roman";
             string st = FontStyles.IsValid(_profile.FontStyle) ? _profile.FontStyle : FontStyles.Regular;
             _fontPreview.SetFont(fam, st);
-            _lblFontsStatus.Text = "Fonte escolhida: " + fam + " · " + st + ". Nada é alterado no Studio até você clicar em \"Aplicar fonte ao Studio\".";
+            _lblFontsStatus.Text = "Fonte: " + fam + " - " + st + Environment.NewLine + "Para aplicar, clique em Aplicar fonte ao Studio.";
             string applied = FontManager.DescribeApplied(_studio);
             _lblFontsApplied.Text = string.IsNullOrEmpty(applied)
                 ? "Nenhuma fonte personalizada aplicada por este NiceStudio nesta versão do Studio."
