@@ -658,6 +658,7 @@ namespace StudioChroma
             _fontScale = new TrackBar(); _fontScale.Minimum = 75; _fontScale.Maximum = 150; _fontScale.TickFrequency = 5; _fontScale.SmallChange = 1; _fontScale.LargeChange = 5; _fontScale.Value = Math.Max(75, Math.Min(150, _profile.FontScalePercent)); _fontScale.BackColor = Ui.Window;
             _lblFontsStatus = MkLabel("", Ui.F(9f), Ui.TextMuted, Ui.Window);
             _lblFontsStatus.TextAlign = ContentAlignment.TopLeft;
+            _lblFontsStatus.AutoEllipsis = true;
             _lblFontsApplied = MkLabel("", Ui.F(9f, FontStyle.Bold), Ui.AccentSoft, Ui.Window);
 
             _txtFontSearch = new DarkTextBox();
@@ -1980,7 +1981,7 @@ namespace StudioChroma
             int ty = sizeY + Ui.S(52);
             int actionsTop = bottom - bh - Ui.S(34);
             int noteSpace = Math.Max(0, actionsTop - Ui.S(8) - ty);
-            int statusH = Math.Max(0, Math.Min(Ui.S(72), noteSpace - Ui.S(22)));
+            int statusH = Math.Max(0, Math.Min(Ui.S(20), noteSpace - Ui.S(22)));
             _lblFontsStatus.Bounds = new Rectangle(rx, ty, rightW, statusH);
             int appliedY = ty + statusH + Ui.S(2);
             int appliedH = Math.Max(0, Math.Min(Ui.S(20), actionsTop - Ui.S(6) - appliedY));
@@ -2791,6 +2792,7 @@ namespace StudioChroma
             }
             if (_lstPresets.Items.Count > 0) _lstPresets.SelectedIndex = sel;
             _lstPresets.EndUpdate();
+            _lstPresets.Invalidate();
             _updatingUi = false;
         }
 
@@ -2826,6 +2828,7 @@ namespace StudioChroma
                 ? "NENHUM PRESET ENCONTRADO"
                 : "PRESETS DE INTERFACE · " + matches;
             _layoutPresetList.EndUpdate();
+            _layoutPresetList.Invalidate();
             _updatingUi = false;
         }
 
@@ -3328,7 +3331,7 @@ namespace StudioChroma
             string fam = SelectedFontFamily() ?? _profile.FontFamily ?? "Times New Roman";
             string st = FontStyles.IsValid(_profile.FontStyle) ? _profile.FontStyle : FontStyles.Regular;
             _fontPreview.SetFont(fam, st);
-            _lblFontsStatus.Text = "Fonte: " + fam + " - " + st + Environment.NewLine + "Para aplicar, clique em Aplicar fonte ao Studio.";
+            _lblFontsStatus.Text = "Fonte: " + fam + " - " + st;
             string applied = FontManager.DescribeApplied(_studio);
             _lblFontsApplied.Text = string.IsNullOrEmpty(applied)
                 ? "Nenhuma fonte personalizada aplicada por este NiceStudio nesta versão do Studio."

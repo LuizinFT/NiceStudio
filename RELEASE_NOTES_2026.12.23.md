@@ -1,34 +1,28 @@
-# NiceStudio 2026.12.23 (versão 1.2.2)
+# NiceStudio 2026.12.23 (versão 1.2.3)
 
-## Correção de compatibilidade — Roblox Studio / RbxDesignFoundations 6.4.0
+## Seleção de paletas — Script e Layout
 
-- Atualiza o mapa de cores semânticas usado pelo patch de Layouts para a paleta efetiva de `RbxDesignFoundations 6.4.0`.
-- Inclui os dez valores RGB escuros do pacote atual, além dos aliases de paleta anteriores.
-- O patch continua limitado às chamadas `Color3.fromRGB` dentro de `createDark()` e `createLight()`; não altera imagens, miniaturas, assets de usuários ou transparências.
-- A preparação dos plugins permanece transacional: os arquivos só são gravados depois que todos os alvos forem preparados e validados. Uma incompatibilidade não deixa Ribbon, Explorer, Toolbox ou outros módulos parcialmente modificados.
-- A mensagem de incompatibilidade agora informa quantas cores foram analisadas, em vez de afirmar genericamente que o arquivo não contém tokens.
-- Adiciona um teste de regressão para a paleta 6.4.0, executado no workflow Windows.
+- Os dois controles de paletas agora usam seleção exclusiva de um único item.
+- A mudança de seleção invalida a lista inteira para redesenhar o item anterior e o novo item, removendo bordas azuis antigas que ficavam presas na tela.
+- As listas também são invalidadas ao terminar de reconstruir os itens.
+- A seleção visual continua separada da ação de aplicar o tema ao Roblox Studio.
 
-## Windows x64
+## Aba Fontes
 
-- Executável e metadados atualizados para a versão 1.2.2.
-- Mantém a correção do texto de status cortado na aba **Fontes**.
-- O workflow compila o NiceStudio e executa o teste de compatibilidade Foundation antes de empacotar a distribuição.
-- O pacote mantém os mods e o utilitário de configuração de links.
+- Remove a frase auxiliar abaixo do controle de tamanho da fonte.
+- Mantém apenas família e estilo selecionados em uma única linha compacta, usando reticências se o texto for longo.
+- Reduz a altura reservada para a informação da fonte.
 
-## Linux x86_64
+## Compatibilidade mantida
 
-- Launcher nativo em Rust atualizado para a versão 1.2.2.
-- Mantém a interface alinhada à identidade visual Windows: paleta escura, cabeçalho, cartões arredondados, abas, atalhos iniciais e barra de status.
-- Mantém integração com Wine/Vinegar, temas Foundation, cores de script, fontes e limite de CPU experimental.
-- Sem dependência de Python ou Tkinter.
+- Mantém a compatibilidade com RbxDesignFoundations 6.4.0 da versão 1.2.2.
+- Preserva os backups e a validação de integridade dos arquivos do Roblox Studio.
+- Mantém a versão Linux nativa em Rust e sua integração com Wine/Vinegar.
 
-## Verificações automatizadas
+## Verificações
 
-- Teste de regressão com uma amostra da paleta Foundation 6.4.0.
-- Teste read-only com o `Colors.lua` instalado, quando fornecido ao script de verificação.
-- Testes Rust, checagem de formatação, portabilidade musl, compilação Linux GNU, validação ELF/CLI, scripts POSIX e smoke test gráfico sob Xvfb no workflow Linux.
-- Compilação Windows e teste Foundation no workflow Windows.
+- Build Windows e verificação automática dos dois controles de seleção e da área compacta de fontes.
+- Build, testes Rust e smoke test gráfico Linux existentes.
 
 ## Downloads
 
