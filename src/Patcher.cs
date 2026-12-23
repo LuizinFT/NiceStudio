@@ -765,7 +765,9 @@ namespace StudioChroma
                 {
                     if (newBackup) { try { if (File.Exists(backupPath)) File.Delete(backupPath); } catch { } }
                     error = isFoundationColors
-                        ? "O arquivo RbxDesignFoundations Default\\Colors.lua desta versão não contém tokens de cor compatíveis. Nada foi alterado."
+                        ? "A estrutura de RbxDesignFoundations Default\\Colors.lua foi reconhecida, mas nenhuma das " +
+                          totalTriplets.ToString(CultureInfo.InvariantCulture) +
+                          " cores analisadas correspondeu ao mapa do preset selecionado. Nenhum arquivo foi alterado. Atualize o NiceStudio para a compatibilidade com a paleta desta versão."
                         : "O formato do plugin " + fileName + " desta versão do Studio não foi reconhecido (nenhuma paleta compatível encontrada). Nada foi alterado.";
                     return false;
                 }

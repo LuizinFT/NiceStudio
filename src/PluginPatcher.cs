@@ -644,6 +644,20 @@ namespace StudioChroma
                 AddFoundationAlias(map, "F04433", "E75750"); // alert foreground
                 AddFoundationAlias(map, "A6E3A1", "8EE9B6"); // success
                 AddFoundationAlias(map, "F9E2AF", "F2BA2A"); // warning
+
+                // Current Roblox Studio RbxDesignFoundations 6.4.0 palette.
+                // 6.4.0 replaced the earlier Mocha-like tokens with a Dracula-derived
+                // dark palette. Map its real RGB values to the same semantic roles.
+                AddFoundationAlias(map, "21222C", "191A1F"); // base surface
+                AddFoundationAlias(map, "282A36", "202227"); // main surface
+                AddFoundationAlias(map, "2F3140", "272930"); // raised surface
+                AddFoundationAlias(map, "C9CDE2", "BCBEC8"); // secondary text
+                AddFoundationAlias(map, "BD93F9", "335FFF"); // emphasis / accent
+                AddFoundationAlias(map, "C9A6FA", "528BFF"); // softened accent
+                AddFoundationAlias(map, "F7F2FE", "D0D9FB"); // translucent hover surface
+                AddFoundationAlias(map, "EDE1FD", "8FB4FF"); // soft-emphasis foreground
+                AddFoundationAlias(map, "FF5555", "E75750"); // alert
+                AddFoundationAlias(map, "F1FA8C", "8EE9B6"); // success
             }
             else
             {

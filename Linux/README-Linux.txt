@@ -1,5 +1,5 @@
 NiceStudio — Linux / Vinegar
-Versão do aplicativo Linux: 1.2.1 (Rust)
+Versão do aplicativo Linux: 1.2.2 (Rust)
 
 APLICATIVO NATIVO
 - A interface e o núcleo Linux são compilados em Rust.

@@ -1,8 +1,8 @@
 # NiceStudio
 
-**Versão 1.2.1 · Release 2026.12.23**
+**Versão 1.2.2 · Release 2026.12.23**
 
-Esta versão corrige o texto de status cortado na aba Fontes do Windows e mantém o launcher Linux nativo em Rust.
+Esta versão corrige a aplicação das cores de layout em Roblox Studio com RbxDesignFoundations 6.4.0, inclui um teste de regressão da paleta Foundation, corrige o texto de status cortado na aba Fontes do Windows e mantém o launcher Linux nativo em Rust.
 
 Aplicativo para personalizar a **interface do próprio Roblox Studio** (painéis, abas, menus, diálogos, textos e botões), não a aparência de jogos ou experiências.
 
