@@ -311,13 +311,7 @@ namespace StudioChroma
             IntegralHeight = false;
             DoubleBuffered = true;
             TabStop = false;
-            SelectionMode = SelectionMode.One;
-        }
 
-        protected override void OnSelectedIndexChanged(EventArgs e)
-        {
-            base.OnSelectedIndexChanged(e);
-            Invalidate();
         }
 
         public void ApplyMetrics() { ItemHeight = Ui.S(54); }
@@ -429,6 +423,12 @@ namespace StudioChroma
             Invalidate();
         }
 
+        public void RefreshLocalization()
+        {
+            LayoutChips();
+            Invalidate();
+        }
+
         private void LayoutChips()
         {
             _rects.Clear();
@@ -437,7 +437,7 @@ namespace StudioChroma
             int maxW = Math.Max(Ui.S(60), Width);
             for (int i = 0; i < _chips.Count; i++)
             {
-                Size ts = TextRenderer.MeasureText(_chips[i].Label, Font, new Size(1000, 100), TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+                Size ts = TextRenderer.MeasureText(Localization.Translate(_chips[i].Label), Font, new Size(1000, 100), TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
                 int w = Ui.S(8) + Ui.S(10) + Ui.S(5) + ts.Width + Ui.S(9);
                 if (x > 0 && x + w > maxW) { x = 0; y += h + gap; }
                 _rects.Add(new Rectangle(x, y, w, h));
@@ -814,13 +814,7 @@ namespace StudioChroma
             IntegralHeight = false;
             DoubleBuffered = true;
             TabStop = false;
-            SelectionMode = SelectionMode.One;
-        }
 
-        protected override void OnSelectedIndexChanged(EventArgs e)
-        {
-            base.OnSelectedIndexChanged(e);
-            Invalidate();
         }
 
         public void ApplyMetrics() { ItemHeight = Ui.S(54); }

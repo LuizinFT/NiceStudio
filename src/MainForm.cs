@@ -36,6 +36,7 @@ namespace StudioChroma
         private bool _busy;
         private bool _updatingUi;
         private bool _updatingFonts;
+        private bool _updatingStudioLanguageCombo;
         private TokenInfo _selectedToken;
         private string _category = AllCategories;
         private bool _lastRunning;
@@ -105,7 +106,7 @@ namespace StudioChroma
         private ScriptCodePreview _mini;
         private MiniPreview _layoutMini;
         private Timer _timer;
-        private ToolTip _tip;
+        private LocalizedToolTip _tip;
 
         private int _headerH, _bottomH;
 
@@ -143,6 +144,7 @@ namespace StudioChroma
             Icon = MakeIcon(_logoImage);
 
             _profile = Profile.Load();
+            Localization.SetLanguage(_profile.UiLanguage);
             _base = _profile.LastBase == ThemeEngine.BaseLight ? ThemeEngine.BaseLight : ThemeEngine.BaseDark;
 
             BuildControls();
@@ -318,7 +320,7 @@ namespace StudioChroma
                 Controls.Add(separator);
                 y += Ui.S(14);
 
-                ToolTip tip = new ToolTip();
+                LocalizedToolTip tip = new LocalizedToolTip();
                 int keyW = Ui.S(112);
                 int valX = pad + keyW + Ui.S(10);
                 int valW = contentW - keyW - Ui.S(10);
@@ -430,7 +432,7 @@ namespace StudioChroma
                 ClientSize = new Size(Ui.S(380), Ui.S(96));
                 DoubleBuffered = true;
                 SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
-                Label l = new Label();
+                Label l = new LocalizedLabel();
                 l.Text = message;
                 l.Font = Ui.F(10f, FontStyle.Bold);
                 l.ForeColor = Ui.Text;
@@ -462,7 +464,7 @@ namespace StudioChroma
 
         private static Label MkLabel(string text, Font font, Color fore, Color back)
         {
-            Label l = new Label();
+            Label l = new LocalizedLabel();
             l.Text = text;
             l.Font = font;
             l.ForeColor = fore;
@@ -560,7 +562,7 @@ namespace StudioChroma
             _btnCheckEnvironment = new FlatButton("Verificar ambiente", ButtonKind.Ghost);
             Controls.AddRange(new Control[] { _lblBottomText, _btnCheckEnvironment, _btnOpenFolder, _btnRestore, _btnApply, _btnLaunch });
 
-            _tip = new ToolTip();
+            _tip = new LocalizedToolTip();
             _tip.AutoPopDelay = 15000; _tip.InitialDelay = 350; _tip.ReshowDelay = 100;
             _tip.SetToolTip(_lblBottomText, "");
             _tip.SetToolTip(_btnLaunch, "Abre o Roblox Studio desta versão");
@@ -658,7 +660,6 @@ namespace StudioChroma
             _fontScale = new TrackBar(); _fontScale.Minimum = 75; _fontScale.Maximum = 150; _fontScale.TickFrequency = 5; _fontScale.SmallChange = 1; _fontScale.LargeChange = 5; _fontScale.Value = Math.Max(75, Math.Min(150, _profile.FontScalePercent)); _fontScale.BackColor = Ui.Window;
             _lblFontsStatus = MkLabel("", Ui.F(9f), Ui.TextMuted, Ui.Window);
             _lblFontsStatus.TextAlign = ContentAlignment.TopLeft;
-            _lblFontsStatus.AutoEllipsis = true;
             _lblFontsApplied = MkLabel("", Ui.F(9f, FontStyle.Bold), Ui.AccentSoft, Ui.Window);
 
             _txtFontSearch = new DarkTextBox();
@@ -736,6 +737,7 @@ namespace StudioChroma
             };
             _cmbStudioLanguage.SelectedIndexChanged += delegate
             {
+                if (_updatingStudioLanguageCombo) return;
                 string code = StudioLanguageCode(_cmbStudioLanguage.SelectedIndex);
                 try
                 {
@@ -810,62 +812,18 @@ namespace StudioChroma
 
         private void ApplyInterfaceLanguage()
         {
-            string[] welcome = { "Bem-vindo", "Welcome", "Bienvenido", "Bienvenue", "Willkommen", "Benvenuto", "ようこそ", "ようこそ", "欢迎", "歡迎", "Witamy", "Hoş geldiniz", "ยินดีต้อนรับ", "Selamat datang", "Chào mừng" };
-            string[] scripts = { "Cores Script", "Script Colors", "Colores de script", "Couleurs du script", "Skriptfarben", "Colori script", "スクリプトの色", "스크립트 색상", "脚本颜色", "指令碼顏色", "Kolory skryptu", "Komut dosyası renkleri", "สีสคริปต์", "Warna Skrip", "Màu tập lệnh" };
-            string[] layouts = { "Cores Layout", "Layout Colors", "Colores de diseño", "Couleurs de mise en page", "Layoutfarben", "Colori layout", "レイアウトの色", "레이아웃 색상", "布局颜色", "版面配置顏色", "Kolory układu", "Düzen renkleri", "สีเลย์เอาต์", "Warna Tata Letak", "Màu bố cục" };
-            string[] fonts = { "Fontes", "Fonts", "Fuentes", "Polices", "Schriftarten", "Caratteri", "フォント", "글꼴", "字体", "字型", "Czcionki", "Yazı tipleri", "แบบอักษร", "Font", "Phông chữ" };
-            string[] languages = { "Idiomas", "Languages", "Idiomas", "Langues", "Sprachen", "Lingue", "言語", "언어", "语言", "語言", "Języki", "Diller", "ภาษา", "Bahasa", "Ngôn ngữ" };
-            int ix = UiLanguageIndex(_profile.UiLanguage);
-            _tabWelcome.Text = welcome[ix]; _tabPresets.Text = scripts[ix]; _tabLayout.Text = layouts[ix]; _tabMods.Text = "Mods"; _tabFonts.Text = fonts[ix]; _tabLanguages.Text = languages[ix];
-            string[] uiTitle = { "Idioma do NiceStudio", "NiceStudio language", "Idioma de NiceStudio", "Langue de NiceStudio", "NiceStudio-Sprache", "Lingua di NiceStudio", "NiceStudio の言語", "NiceStudio 언어", "NiceStudio 语言", "NiceStudio 語言", "Język NiceStudio", "NiceStudio dili", "ภาษา NiceStudio", "Bahasa NiceStudio", "Ngôn ngữ NiceStudio" };
-            string[] uiDescription = { "Selecione o idioma da interface do NiceStudio.", "Choose the language used by the NiceStudio interface.", "Seleccione el idioma de la interfaz de NiceStudio.", "Choisissez la langue de l’interface de NiceStudio.", "Wählen Sie die Sprache der NiceStudio-Oberfläche.", "Scegli la lingua dell’interfaccia di NiceStudio.", "NiceStudio のインターフェース言語を選択してください。", "NiceStudio 인터페이스 언어를 선택하세요.", "选择 NiceStudio 界面的语言。", "選擇 NiceStudio 介面的語言。", "Wybierz język interfejsu NiceStudio.", "NiceStudio arayüzünün dilini seçin.", "เลือกภาษาของอินเทอร์เฟซ NiceStudio", "Pilih bahasa antarmuka NiceStudio.", "Chọn ngôn ngữ giao diện NiceStudio." };
-            string[] studioTitle = { "Idioma do Roblox Studio", "Roblox Studio language", "Idioma de Roblox Studio", "Langue de Roblox Studio", "Roblox-Studio-Sprache", "Lingua di Roblox Studio", "Roblox Studio の言語", "Roblox Studio 언어", "Roblox Studio 语言", "Roblox Studio 語言", "Język Roblox Studio", "Roblox Studio dili", "ภาษา Roblox Studio", "Bahasa Roblox Studio", "Ngôn ngữ Roblox Studio" };
-            string[] studioDescription = { "Altera a opção Display Language nas configurações do Roblox Studio. Reinicie o Studio para aplicar.", "Changes the Display Language setting. Restart Studio to apply it.", "Cambia la opción Display Language. Reinicie Studio para aplicar el cambio.", "Modifie le paramètre Display Language. Redémarrez Studio pour appliquer le changement.", "Ändert die Einstellung Display Language. Starten Sie Studio neu, um die Änderung anzuwenden.", "Modifica l’impostazione Display Language. Riavvia Studio per applicare la modifica.", "Display Language の設定を変更します。適用するには Studio を再起動してください。", "Display Language 설정을 변경합니다. 적용하려면 Studio를 다시 시작하세요.", "更改 Display Language 设置。重新启动 Studio 以应用更改。", "變更 Display Language 設定。請重新啟動 Studio 以套用變更。", "Zmienia ustawienie Display Language. Uruchom ponownie Studio, aby zastosować zmianę.", "Display Language ayarını değiştirir. Uygulamak için Studio'yu yeniden başlatın.", "เปลี่ยนการตั้งค่า Display Language โปรดเริ่ม Studio ใหม่เพื่อใช้การเปลี่ยนแปลง", "Mengubah pengaturan Display Language. Mulai ulang Studio untuk menerapkannya.", "Thay đổi cài đặt Display Language. Khởi động lại Studio để áp dụng." };
-            string[] fontTitles = { "Fontes do Roblox Studio", "Roblox Studio fonts", "Fuentes de Roblox Studio", "Polices de Roblox Studio", "Schriftarten von Roblox Studio", "Caratteri di Roblox Studio", "Roblox Studio のフォント", "Roblox Studio 글꼴", "Roblox Studio 字体", "Roblox Studio 字型", "Czcionki Roblox Studio", "Roblox Studio yazı tipleri", "แบบอักษร Roblox Studio", "Font Roblox Studio", "Phông chữ Roblox Studio" };
-            string[] applyFont = { "Aplicar fonte ao Studio", "Apply font to Studio", "Aplicar fuente a Studio", "Appliquer la police à Studio", "Schriftart auf Studio anwenden", "Applica il carattere a Studio", "Studio にフォントを適用", "Studio에 글꼴 적용", "将字体应用到 Studio", "將字型套用至 Studio", "Zastosuj czcionkę w Studio", "Yazı tipini Studio'ya uygula", "ใช้แบบอักษรกับ Studio", "Terapkan font ke Studio", "Áp dụng phông chữ cho Studio" };
-            string[] restoreFont = { "Restaurar fontes originais", "Restore original fonts", "Restaurar fuentes originales", "Restaurer les polices d’origine", "Originalschriftarten wiederherstellen", "Ripristina i caratteri originali", "元のフォントを復元", "기본 글꼴 복원", "恢复原始字体", "還原原始字型", "Przywróć oryginalne czcionki", "Özgün yazı tiplerini geri yükle", "คืนค่าแบบอักษรเดิม", "Pulihkan font asli", "Khôi phục phông chữ gốc" };
-            string[] refreshMods = { "Atualizar lista", "Refresh list", "Actualizar lista", "Actualiser la liste", "Liste aktualisieren", "Aggiorna elenco", "一覧を更新", "목록 새로 고침", "刷新列表", "重新整理清單", "Odśwież listę", "Listeyi yenile", "รีเฟรชรายการ", "Segarkan daftar", "Làm mới danh sách" };
-            _lblLanguageUiTitle.Text = uiTitle[ix]; _lblLanguageUiDescription.Text = uiDescription[ix];
-            _lblLanguageStudioTitle.Text = studioTitle[ix]; _lblLanguageStudioDescription.Text = studioDescription[ix];
-            _lblFontsTitle.Text = fontTitles[ix]; _btnApplyFont.Text = applyFont[ix]; _btnRestoreFonts.Text = restoreFont[ix];
-            _lblModsTitle.Text = "Mods"; _btnRefreshMods.Text = refreshMods[ix];
-            string[] fontDescriptions = { "Escolha a família e o estilo das fontes usadas pelo Roblox Studio. O NiceStudio mantém cópias dos arquivos originais para permitir a restauração.", "Choose the font family and style used by Roblox Studio. NiceStudio keeps copies of the original files so they can be restored.", "Elija la familia y el estilo de fuente que utiliza Roblox Studio. NiceStudio conserva copias de los archivos originales para poder restaurarlos.", "Choisissez la famille et le style de police utilisés par Roblox Studio. NiceStudio conserve des copies des fichiers d’origine pour pouvoir les restaurer.", "Wählen Sie Schriftfamilie und -stil für Roblox Studio. NiceStudio bewahrt Kopien der Originaldateien zur Wiederherstellung auf.", "Scegli la famiglia e lo stile dei caratteri usati da Roblox Studio. NiceStudio conserva copie dei file originali per poterli ripristinare.", "Roblox Studio で使用するフォントファミリーとスタイルを選択します。NiceStudio は復元用に元のファイルを保存します。", "Roblox Studio에서 사용할 글꼴과 스타일을 선택하세요. NiceStudio는 복원을 위해 원본 파일의 사본을 보관합니다.", "选择 Roblox Studio 使用的字体系列和样式。NiceStudio 会保留原始文件副本，以便恢复。", "選擇 Roblox Studio 使用的字型系列與樣式。NiceStudio 會保留原始檔案副本，以便還原。", "Wybierz rodzinę i styl czcionki używanej przez Roblox Studio. NiceStudio zachowuje kopie oryginalnych plików, aby można je było przywrócić.", "Roblox Studio tarafından kullanılan yazı tipi ailesini ve stilini seçin. NiceStudio, geri yükleme için özgün dosyaların kopyalarını saklar.", "เลือกตระกูลและรูปแบบแบบอักษรที่ Roblox Studio ใช้ NiceStudio จะเก็บสำเนาไฟล์ต้นฉบับไว้เพื่อกู้คืนได้", "Pilih keluarga dan gaya font yang digunakan Roblox Studio. NiceStudio menyimpan salinan file asli agar dapat dipulihkan.", "Chọn họ phông chữ và kiểu chữ dùng trong Roblox Studio. NiceStudio giữ bản sao các tệp gốc để có thể khôi phục." };
-            string[] familyCaptions = { "FONTES INSTALADAS NO SISTEMA", "FONTS INSTALLED ON THIS SYSTEM", "FUENTES INSTALADAS EN EL SISTEMA", "POLICES INSTALLÉES SUR LE SYSTÈME", "INSTALLIERTE SCHRIFTARTEN", "CARATTERI INSTALLATI NEL SISTEMA", "インストール済みフォント", "설치된 글꼴", "系统已安装字体", "系統已安裝字型", "CZCIONKI ZAINSTALOWANE W SYSTEMIE", "SİSTEMDE YÜKLÜ YAZI TİPLERİ", "แบบอักษรที่ติดตั้งในระบบ", "FONT TERPASANG DI SISTEM", "PHÔNG CHỮ ĐÃ CÀI ĐẶT" };
-            string[] styleCaptions = { "ESTILO DA LETRA", "FONT STYLE", "ESTILO DE FUENTE", "STYLE DE POLICE", "SCHRIFTSTIL", "STILE DEL CARATTERE", "フォントスタイル", "글꼴 스타일", "字体样式", "字型樣式", "STYL CZCIONKI", "YAZI TİPİ STİLİ", "รูปแบบตัวอักษร", "GAYA FONT", "KIỂU PHÔNG CHỮ" };
-            string[] sizeCaptions = { "TAMANHO DA FONTE", "FONT SIZE", "TAMAÑO DE FUENTE", "TAILLE DE POLICE", "SCHRIFTGRÖSSE", "DIMENSIONE CARATTERE", "フォントサイズ", "글꼴 크기", "字体大小", "字型大小", "ROZMIAR CZCIONKI", "YAZI TİPİ BOYUTU", "ขนาดแบบอักษร", "UKURAN FONT", "CỠ PHÔNG CHỮ" };
-            string[] searchPlaceholders = { "Buscar fonte instalada (ex.: Arial, Georgia)…", "Search installed fonts (e.g. Arial, Georgia)…", "Buscar fuentes instaladas (p. ej., Arial, Georgia)…", "Rechercher des polices installées (ex. : Arial, Georgia)…", "Installierte Schriftarten suchen (z. B. Arial, Georgia)…", "Cerca caratteri installati (es. Arial, Georgia)…", "インストール済みフォントを検索…", "설치된 글꼴 검색…", "搜索已安装的字体…", "搜尋已安裝的字型…", "Szukaj zainstalowanych czcionek…", "Yüklü yazı tiplerini ara…", "ค้นหาแบบอักษรที่ติดตั้ง…", "Cari font terpasang…", "Tìm phông chữ đã cài đặt…" };
-            string[] modDescriptions = { "Instale aplicativos externos e plugins compatíveis com o Roblox Studio. Os aplicativos de sobreposição acompanham a sessão do Studio.", "Install external applications and plugins compatible with Roblox Studio. Overlay applications follow the Studio session.", "Instale aplicaciones externas y complementos compatibles con Roblox Studio. Las aplicaciones superpuestas acompañan la sesión de Studio.", "Installez des applications externes et des extensions compatibles avec Roblox Studio. Les applications superposées suivent la session de Studio.", "Installieren Sie externe Anwendungen und Plugins für Roblox Studio. Overlay-Anwendungen folgen der Studio-Sitzung.", "Installa applicazioni esterne e plugin compatibili con Roblox Studio. Le applicazioni overlay seguono la sessione di Studio.", "Roblox Studio 対応の外部アプリとプラグインをインストールします。オーバーレイアプリは Studio のセッションに連動します。", "Roblox Studio와 호환되는 외부 앱과 플러그인을 설치합니다. 오버레이 앱은 Studio 세션에 맞춰 실행됩니다.", "安装与 Roblox Studio 兼容的外部应用和插件。叠加应用会跟随 Studio 会话运行。", "安裝與 Roblox Studio 相容的外部應用程式和外掛程式。覆蓋應用程式會隨 Studio 工作階段運作。", "Instaluj aplikacje zewnętrzne i wtyczki zgodne z Roblox Studio. Aplikacje nakładkowe działają podczas sesji Studio.", "Roblox Studio ile uyumlu harici uygulamaları ve eklentileri yükleyin. Katman uygulamaları Studio oturumunu takip eder.", "ติดตั้งแอปภายนอกและปลั๊กอินที่รองรับ Roblox Studio แอปโอเวอร์เลย์จะทำงานตามเซสชันของ Studio", "Instal aplikasi eksternal dan plugin yang kompatibel dengan Roblox Studio. Aplikasi overlay mengikuti sesi Studio.", "Cài đặt ứng dụng bên ngoài và plugin tương thích với Roblox Studio. Các ứng dụng lớp phủ hoạt động theo phiên Studio." };
-            _lblFontsDescription.Text = fontDescriptions[ix];
-            _lblFontFamilyCaption.Text = familyCaptions[ix];
-            _lblFontStyleCaption.Text = styleCaptions[ix];
-            _lblFontSizeCaption.Text = sizeCaptions[ix];
-            _txtFontSearch.Placeholder = searchPlaceholders[ix];
-            _lblModsDescription.Text = modDescriptions[ix];
-            _lblWelcomeTitle.Text = welcome[ix];
-            string[] options = { "Opções", "Options", "Opciones", "Options", "Optionen", "Opzioni", "オプション", "옵션", "选项", "選項", "Opcje", "Seçenekler", "ตัวเลือก", "Opsi", "Tùy chọn" };
-            _lblWelcomeOptions.Text = options[ix];
-            _btnWelcomePresets.Text = scripts[ix];
-            _btnWelcomeLayout.Text = layouts[ix];
-            _btnWelcomeMods.Text = "Mods";
-            _btnWelcomeFonts.Text = fonts[ix];
-            string[] welcomeDescriptions = {
-                "Esta é uma extensão do Roblox Studio que permite adicionar temas e personalizar o layout do aplicativo. Seu objetivo é oferecer opções de personalização visual, preservando a liberdade de escolha de cada usuário.",
-                "An extension for Roblox Studio that lets you add themes and customize the application layout. Personalize the interface while keeping control over your preferred style.",
-                "Una extensión de Roblox Studio que permite agregar temas y personalizar el diseño de la aplicación. Personalice la interfaz y mantenga el control sobre su estilo preferido.",
-                "Une extension pour Roblox Studio qui permet d’ajouter des thèmes et de personnaliser la disposition de l’application. Personnalisez l’interface tout en gardant le contrôle sur votre style.",
-                "Eine Erweiterung für Roblox Studio, mit der Sie Designs hinzufügen und das Layout der Anwendung anpassen können. Gestalten Sie die Oberfläche nach Ihren Wünschen.",
-                "Un’estensione per Roblox Studio che consente di aggiungere temi e personalizzare il layout dell’applicazione. Personalizza l’interfaccia secondo le tue preferenze.",
-                "Roblox Studio にテーマを追加し、アプリのレイアウトをカスタマイズできる拡張機能です。好みに合わせてインターフェースを変更できます。",
-                "Roblox Studio에 테마를 추가하고 앱 레이아웃을 사용자 지정할 수 있는 확장 프로그램입니다. 원하는 스타일로 인터페이스를 꾸밀 수 있습니다.",
-                "这是一个 Roblox Studio 扩展，可添加主题并自定义应用布局。您可以按照自己的喜好个性化界面。",
-                "這是一個 Roblox Studio 擴充功能，可新增主題並自訂應用程式版面配置。您可以依照偏好個人化介面。",
-                "Rozszerzenie Roblox Studio umożliwiające dodawanie motywów i dostosowywanie układu aplikacji. Spersonalizuj interfejs według własnych preferencji.",
-                "Roblox Studio için temalar eklemenizi ve uygulama düzenini özelleştirmenizi sağlayan bir eklentidir. Arayüzü tercihlerinize göre kişiselleştirin.",
-                "ส่วนเสริมสำหรับ Roblox Studio ที่ช่วยเพิ่มธีมและปรับแต่งเลย์เอาต์ของแอป ปรับแต่งอินเทอร์เฟซให้ตรงกับสไตล์ที่คุณต้องการ",
-                "Ekstensi Roblox Studio untuk menambahkan tema dan menyesuaikan tata letak aplikasi. Personalisasikan antarmuka sesuai gaya pilihan Anda.",
-                "Tiện ích mở rộng Roblox Studio cho phép thêm chủ đề và tùy chỉnh bố cục ứng dụng. Cá nhân hóa giao diện theo phong cách bạn muốn."
-            };
-            _lblWelcomeDescription.Text = welcomeDescriptions[ix];
+            Localization.SetLanguage(_profile != null ? _profile.UiLanguage : "pt-BR");
+            Localization.RefreshControls(this);
+            if (_cmbStudioLanguage != null && _cmbStudioLanguage.Items.Count > 0)
+            {
+                int selected = _cmbStudioLanguage.SelectedIndex;
+                _updatingStudioLanguageCombo = true;
+                _cmbStudioLanguage.Items[0] = Localization.Translate("Padrão do sistema");
+                _cmbStudioLanguage.SelectedIndex = selected;
+                _updatingStudioLanguageCombo = false;
+            }
+            Localization.RefreshAllToolTips();
+            Invalidate(true);
         }
 
         private static string CreateModsSnapshot(List<ModEntry> mods)
@@ -1981,7 +1939,7 @@ namespace StudioChroma
             int ty = sizeY + Ui.S(52);
             int actionsTop = bottom - bh - Ui.S(34);
             int noteSpace = Math.Max(0, actionsTop - Ui.S(8) - ty);
-            int statusH = Math.Max(0, Math.Min(Ui.S(20), noteSpace - Ui.S(22)));
+            int statusH = Math.Max(0, Math.Min(Ui.S(72), noteSpace - Ui.S(22)));
             _lblFontsStatus.Bounds = new Rectangle(rx, ty, rightW, statusH);
             int appliedY = ty + statusH + Ui.S(2);
             int appliedH = Math.Max(0, Math.Min(Ui.S(20), actionsTop - Ui.S(6) - appliedY));
@@ -2162,12 +2120,12 @@ namespace StudioChroma
 
         private void Info(string message)
         {
-            MessageBox.Show(this, message, "NiceStudio", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show(this, Localization.Translate(message), "NiceStudio", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
         private void Warn(string message)
         {
-            MessageBox.Show(this, message, "NiceStudio", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(this, Localization.Translate(message), "NiceStudio", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
 
@@ -2792,7 +2750,6 @@ namespace StudioChroma
             }
             if (_lstPresets.Items.Count > 0) _lstPresets.SelectedIndex = sel;
             _lstPresets.EndUpdate();
-            _lstPresets.Invalidate();
             _updatingUi = false;
         }
 
@@ -2828,7 +2785,6 @@ namespace StudioChroma
                 ? "NENHUM PRESET ENCONTRADO"
                 : "PRESETS DE INTERFACE · " + matches;
             _layoutPresetList.EndUpdate();
-            _layoutPresetList.Invalidate();
             _updatingUi = false;
         }
 
@@ -3147,7 +3103,7 @@ namespace StudioChroma
 
         private void AddMenuChoice(ContextMenuStrip menu, string text)
         {
-            ToolStripMenuItem it = new ToolStripMenuItem(text);
+            ToolStripMenuItem it = new ToolStripMenuItem(Localization.Translate(text));
             it.Checked = _category == text;
             it.ForeColor = Ui.Text;
             it.BackColor = Ui.Card;
@@ -3331,7 +3287,7 @@ namespace StudioChroma
             string fam = SelectedFontFamily() ?? _profile.FontFamily ?? "Times New Roman";
             string st = FontStyles.IsValid(_profile.FontStyle) ? _profile.FontStyle : FontStyles.Regular;
             _fontPreview.SetFont(fam, st);
-            _lblFontsStatus.Text = "Fonte: " + fam + " - " + st;
+            _lblFontsStatus.Text = "Fonte: " + fam + " - " + st + Environment.NewLine + "Para aplicar, clique em Aplicar fonte ao Studio.";
             string applied = FontManager.DescribeApplied(_studio);
             _lblFontsApplied.Text = string.IsNullOrEmpty(applied)
                 ? "Nenhuma fonte personalizada aplicada por este NiceStudio nesta versão do Studio."

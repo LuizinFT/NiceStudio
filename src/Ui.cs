@@ -163,7 +163,7 @@ namespace StudioChroma
 
         public static void Txt(Graphics g, string text, Font font, Rectangle rect, Color color, TextFormatFlags flags)
         {
-            TextRenderer.DrawText(g, text ?? "", font, rect, color, flags | TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(g, Localization.Translate(text), font, rect, color, flags | TextFormatFlags.NoPrefix);
         }
 
         public const TextFormatFlags LeftMid = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
@@ -171,11 +171,78 @@ namespace StudioChroma
         public const TextFormatFlags RightMid = TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine;
     }
 
+    public sealed class LocalizedLabel : Label
+    {
+        private string _sourceText = "";
+        public override string Text
+        {
+            get { return base.Text; }
+            set
+            {
+                _sourceText = Localization.Canonical(value);
+                base.Text = Localization.Translate(_sourceText);
+            }
+        }
+        public void RefreshLocalization()
+        {
+            base.Text = Localization.Translate(_sourceText);
+            Invalidate();
+        }
+    }
+
+    internal sealed class LocalizedToolTip : ToolTip
+    {
+        private readonly Dictionary<Control, string> _source = new Dictionary<Control, string>();
+
+        public LocalizedToolTip()
+        {
+            Localization.RegisterToolTip(this);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            Localization.UnregisterToolTip(this);
+            base.Dispose(disposing);
+        }
+
+        public new void SetToolTip(Control control, string caption)
+        {
+            if (control == null) return;
+            _source[control] = Localization.Canonical(caption);
+            base.SetToolTip(control, Localization.Translate(_source[control]));
+        }
+        public void RefreshLocalization()
+        {
+            List<Control> dead = new List<Control>();
+            foreach (KeyValuePair<Control, string> pair in _source)
+            {
+                if (pair.Key == null || pair.Key.IsDisposed) { dead.Add(pair.Key); continue; }
+                base.SetToolTip(pair.Key, Localization.Translate(pair.Value));
+            }
+            foreach (Control control in dead) _source.Remove(control);
+        }
+    }
+
     public enum ButtonKind { Primary, Secondary, Ghost, Danger, Link, Success }
 
     public sealed class FlatButton : Control
     {
         public ButtonKind Kind;
+        private string _sourceText = "";
+        public override string Text
+        {
+            get { return base.Text; }
+            set
+            {
+                _sourceText = Localization.Canonical(value);
+                base.Text = Localization.Translate(_sourceText);
+            }
+        }
+        public void RefreshLocalization()
+        {
+            base.Text = Localization.Translate(_sourceText);
+            Invalidate();
+        }
         public bool HoverLiftEnabled { get; set; }
         private bool _down, _hoverTarget;
         private float _hoverProgress;
@@ -392,6 +459,26 @@ namespace StudioChroma
 
     public sealed class PageTabButton : Control
     {
+        private string _sourceText = "";
+        public override string Text
+        {
+            get { return base.Text; }
+            set
+            {
+                _sourceText = Localization.Canonical(value);
+                base.Text = Localization.Translate(_sourceText);
+                AccessibleName = base.Text;
+                Invalidate();
+            }
+        }
+
+        public void RefreshLocalization()
+        {
+            base.Text = Localization.Translate(_sourceText);
+            AccessibleName = base.Text;
+            Invalidate();
+        }
+
         private bool _hoverTarget;
         private float _hoverProgress;
         private Timer _hoverTimer;
@@ -408,7 +495,7 @@ namespace StudioChroma
             Cursor = Cursors.Hand;
             TabStop = false;
             AccessibleRole = AccessibleRole.PushButton;
-            AccessibleName = text;
+            AccessibleName = Text;
             Height = Ui.S(38);
             _hoverTimer = new Timer(); _hoverTimer.Interval = 16;
             _hoverTimer.Tick += delegate
@@ -673,7 +760,7 @@ namespace StudioChroma
         public string Placeholder
         {
             get { return _placeholder; }
-            set { _placeholder = value ?? ""; _ph.Text = _placeholder; UpdatePlaceholder(); }
+            set { _placeholder = Localization.Canonical(value); _ph.Text = Localization.Translate(_placeholder); UpdatePlaceholder(); }
         }
         private string _placeholder = "";
         public bool Invalid;
@@ -708,6 +795,12 @@ namespace StudioChroma
             Controls.Add(_ph);
             _ph.BringToFront();
             Height = Ui.S(36);
+        }
+
+        public void RefreshLocalization()
+        {
+            _ph.Text = Localization.Translate(_placeholder);
+            UpdatePlaceholder();
         }
 
         private void UpdatePlaceholder()

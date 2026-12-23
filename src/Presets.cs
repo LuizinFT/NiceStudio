@@ -862,6 +862,15 @@ namespace StudioChroma
             return fallback;
         }
 
+        public static string NameForDescription(string description)
+        {
+            if (string.IsNullOrEmpty(description)) return null;
+            for (int i = 0; i < All.Length; i++)
+                if (string.Equals(All[i].Desc, description, StringComparison.Ordinal))
+                    return All[i].Name;
+            return null;
+        }
+
         public static List<PalettePreset> ForBase(bool forLight)
         {
             List<PalettePreset> l = new List<PalettePreset>();

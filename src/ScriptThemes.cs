@@ -157,6 +157,26 @@ namespace StudioChroma
             return ByToken.TryGetValue(token ?? "", out i) ? i : null;
         }
 
+        // Hints that are not in the active language fall back to the translated, precise
+        // control name for that token rather than leaving Portuguese text in the tooltip.
+        public static string LabelForHint(string hint)
+        {
+            if (string.IsNullOrEmpty(hint)) return null;
+            for (int i = 0; i < Catalog.Length; i++)
+                if (string.Equals(Catalog[i].Hint, hint, StringComparison.Ordinal))
+                    return Catalog[i].Label;
+            return null;
+        }
+
+        public static string NameForDescription(string description)
+        {
+            if (string.IsNullOrEmpty(description)) return null;
+            for (int i = 0; i < All.Length; i++)
+                if (string.Equals(All[i].Desc, description, StringComparison.Ordinal))
+                    return All[i].Name;
+            return null;
+        }
+
         public static string TokenFromPath(string path)
         {
             if (string.IsNullOrEmpty(path)) return null;
