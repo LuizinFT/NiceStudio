@@ -68,7 +68,7 @@ SEGURANÇA E LIMITES
 - O NiceStudio cancela a operação se a versão, o tamanho, os marcadores ou os hashes do executável não corresponderem ao backup.
 - Backups alterados ou apontando para fora da área de estado são rejeitados.
 - O NiceStudio modifica apenas os arquivos Foundation e as fontes suportadas. Não altera módulos de plugins .rbxm nem desativa verificações de integridade.
-- O backend Linux é independente da interface principal Windows. A versão Windows continua sendo compilada separadamente em C# WinForms.
+- A interface Linux é nativa em Rust e mantém as operações próprias de Vinegar/Wine. A identidade visual foi alinhada à edição Windows: paleta azul-escura, cartões arredondados, cabeçalho, navegação por abas, atalhos iniciais e barra de status. Os recursos exclusivos do Windows (como Mods e personalização de layout do Ribbon) não são simulados na versão Linux.
 
 COMPILAÇÃO A PARTIR DO CÓDIGO
 Em Ubuntu 22.04 ou superior, instale as dependências de compilação:

@@ -358,14 +358,250 @@ impl NiceStudioApp {
         Ok(PathBuf::from(value))
     }
 
+    fn panel_frame() -> egui::Frame {
+        egui::Frame::new()
+            .fill(egui::Color32::from_rgb(20, 24, 33))
+            .stroke(egui::Stroke::new(
+                1.0_f32,
+                egui::Color32::from_rgb(42, 49, 69),
+            ))
+            .corner_radius(egui::CornerRadius::same(12))
+            .inner_margin(egui::Margin::same(18))
+    }
+
+    fn install_nicestudio_style(context: &egui::Context) {
+        let mut style = (*context.style()).clone();
+        let mut visuals = egui::Visuals::dark();
+
+        let window = egui::Color32::from_rgb(14, 16, 22);
+        let panel = egui::Color32::from_rgb(20, 24, 33);
+        let panel_alt = egui::Color32::from_rgb(25, 30, 42);
+        let card = egui::Color32::from_rgb(30, 35, 50);
+        let card_hover = egui::Color32::from_rgb(38, 44, 63);
+        let border = egui::Color32::from_rgb(42, 49, 69);
+        let border_strong = egui::Color32::from_rgb(60, 70, 96);
+        let text = egui::Color32::from_rgb(233, 236, 244);
+        let muted = egui::Color32::from_rgb(142, 151, 173);
+        let accent = egui::Color32::from_rgb(37, 99, 235);
+        let accent_soft = egui::Color32::from_rgb(147, 197, 253);
+        let input = egui::Color32::from_rgb(17, 21, 30);
+
+        visuals.dark_mode = true;
+        visuals.panel_fill = window;
+        visuals.window_fill = panel;
+        visuals.window_stroke = egui::Stroke::new(1.0_f32, border);
+        visuals.extreme_bg_color = input;
+        visuals.faint_bg_color = panel_alt;
+        visuals.override_text_color = Some(text);
+        visuals.weak_text_color = Some(muted);
+        visuals.selection = egui::style::Selection {
+            bg_fill: accent,
+            stroke: egui::Stroke::new(1.0_f32, accent_soft),
+        };
+
+        visuals.widgets.noninteractive.bg_fill = panel;
+        visuals.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0_f32, border);
+        visuals.widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0_f32, text);
+        visuals.widgets.inactive.bg_fill = card;
+        visuals.widgets.inactive.weak_bg_fill = card;
+        visuals.widgets.inactive.bg_stroke = egui::Stroke::new(1.0_f32, border);
+        visuals.widgets.inactive.fg_stroke = egui::Stroke::new(1.0_f32, text);
+        visuals.widgets.inactive.corner_radius = egui::CornerRadius::same(8);
+        visuals.widgets.hovered.bg_fill = card_hover;
+        visuals.widgets.hovered.weak_bg_fill = card_hover;
+        visuals.widgets.hovered.bg_stroke = egui::Stroke::new(1.0_f32, border_strong);
+        visuals.widgets.hovered.fg_stroke = egui::Stroke::new(1.0_f32, egui::Color32::WHITE);
+        visuals.widgets.hovered.corner_radius = egui::CornerRadius::same(8);
+        visuals.widgets.active.bg_fill = accent;
+        visuals.widgets.active.weak_bg_fill = accent;
+        visuals.widgets.active.bg_stroke = egui::Stroke::new(1.0_f32, accent_soft);
+        visuals.widgets.active.fg_stroke = egui::Stroke::new(1.0_f32, egui::Color32::WHITE);
+        visuals.widgets.active.corner_radius = egui::CornerRadius::same(8);
+        visuals.widgets.open = visuals.widgets.hovered;
+        style.visuals = visuals;
+        style.spacing.item_spacing = egui::vec2(11.0, 9.0);
+        style.spacing.button_padding = egui::vec2(14.0, 8.0);
+        style.spacing.interact_size = egui::vec2(40.0, 36.0);
+        style.spacing.window_margin = egui::Margin::same(16);
+        context.set_style(style);
+    }
+
+    fn render_welcome(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(22.0);
+        ui.vertical_centered(|ui| {
+            ui.label(
+                egui::RichText::new(self.t("Bem-vindo", "ようこそ"))
+                    .size(34.0)
+                    .strong()
+                    .color(egui::Color32::from_rgb(233, 236, 244)),
+            );
+            ui.add_space(7.0);
+            ui.label(
+                egui::RichText::new(self.t(
+                    "Personalize o Roblox Studio com o NiceStudio.",
+                    "NiceStudioでRoblox Studioをカスタマイズしましょう。",
+                ))
+                .size(14.0)
+                .color(egui::Color32::from_rgb(142, 151, 173)),
+            );
+        });
+        ui.add_space(28.0);
+
+        egui::Frame::new()
+            .fill(egui::Color32::from_rgb(20, 24, 33))
+            .stroke(egui::Stroke::new(
+                1.0_f32,
+                egui::Color32::from_rgb(42, 49, 69),
+            ))
+            .corner_radius(egui::CornerRadius::same(14))
+            .inner_margin(egui::Margin::same(22))
+            .show(ui, |ui| {
+                ui.label(
+                    egui::RichText::new(self.t("COMECE POR AQUI", "ここから始めましょう"))
+                        .size(10.0)
+                        .strong()
+                        .color(egui::Color32::from_rgb(147, 197, 253)),
+                );
+                ui.add_space(7.0);
+                ui.label(
+                    egui::RichText::new(self.t("O que deseja fazer?", "何をしますか？"))
+                        .size(23.0)
+                        .strong()
+                        .color(egui::Color32::from_rgb(233, 236, 244)),
+                );
+                ui.label(
+                    egui::RichText::new(self.t(
+                        "Acesse rapidamente as ferramentas disponíveis nesta versão Linux.",
+                        "Linux版で利用できるツールにすばやくアクセスできます。",
+                    ))
+                    .size(12.0)
+                    .color(egui::Color32::from_rgb(142, 151, 173)),
+                );
+                ui.add_space(20.0);
+
+                let cards = [
+                    (
+                        self.t("Cores Script", "スクリプトの色"),
+                        self.t(
+                            "Aplicar temas e cores do editor.",
+                            "エディターのテーマと色を適用します。",
+                        ),
+                        1usize,
+                    ),
+                    (
+                        self.t("Iniciar Studio", "Studioを起動"),
+                        self.t(
+                            "Abrir pelo Vinegar e gerenciar CPU.",
+                            "Vinegarから起動し、CPUを管理します。",
+                        ),
+                        2usize,
+                    ),
+                    (
+                        self.t("Fontes", "フォント"),
+                        self.t(
+                            "Aplicar ou restaurar fontes do Studio.",
+                            "Studioのフォントを適用・復元します。",
+                        ),
+                        3usize,
+                    ),
+                ];
+
+                ui.columns(3, |columns| {
+                    for (column, (title, description, target)) in
+                        columns.iter_mut().zip(cards.into_iter())
+                    {
+                        egui::Frame::new()
+                            .fill(egui::Color32::from_rgb(30, 35, 50))
+                            .stroke(egui::Stroke::new(
+                                1.0_f32,
+                                egui::Color32::from_rgb(42, 49, 69),
+                            ))
+                            .corner_radius(egui::CornerRadius::same(11))
+                            .inner_margin(egui::Margin::same(14))
+                            .show(column, |ui| {
+                                ui.set_min_height(138.0);
+                                ui.label(
+                                    egui::RichText::new(title)
+                                        .size(16.0)
+                                        .strong()
+                                        .color(egui::Color32::from_rgb(233, 236, 244)),
+                                );
+                                ui.add_space(7.0);
+                                ui.label(
+                                    egui::RichText::new(description)
+                                        .size(11.0)
+                                        .color(egui::Color32::from_rgb(142, 151, 173)),
+                                );
+                                ui.add_space(13.0);
+                                let width = ui.available_width();
+                                let response = ui.add_sized(
+                                    egui::vec2(width, 38.0),
+                                    egui::Button::new(
+                                        egui::RichText::new(
+                                            self.t("Abrir ferramenta", "ツールを開く"),
+                                        )
+                                        .strong()
+                                        .color(egui::Color32::WHITE),
+                                    )
+                                    .fill(egui::Color32::from_rgb(37, 99, 235))
+                                    .stroke(egui::Stroke::new(
+                                        1.0_f32,
+                                        egui::Color32::from_rgb(59, 130, 246),
+                                    ))
+                                    .corner_radius(egui::CornerRadius::same(8)),
+                                );
+                                if response.clicked() {
+                                    self.active_tab = target;
+                                }
+                            });
+                    }
+                });
+            });
+        ui.add_space(14.0);
+        ui.vertical_centered(|ui| {
+            ui.label(
+                egui::RichText::new(self.t(
+                    "Interface nativa em Rust · Linux / Vinegar",
+                    "Rustネイティブインターフェース · Linux / Vinegar",
+                ))
+                .size(10.0)
+                .color(egui::Color32::from_rgb(98, 107, 130)),
+            );
+        });
+    }
+
     fn render_header(&mut self, ui: &mut egui::Ui) {
+        let previous_language = self.language;
         ui.horizontal(|ui| {
-            ui.heading("NiceStudio");
-            ui.add_space(8.0);
-            ui.label(self.t(
-                "Companheiro nativo em Rust para Linux / Vinegar",
-                "Linux / Vinegar向けRustネイティブコンパニオン",
-            ));
+            egui::Frame::new()
+                .fill(egui::Color32::from_rgb(37, 99, 235))
+                .corner_radius(egui::CornerRadius::same(9))
+                .inner_margin(egui::Margin::same(7))
+                .show(ui, |ui| {
+                    ui.label(
+                        egui::RichText::new("N")
+                            .size(19.0)
+                            .strong()
+                            .color(egui::Color32::WHITE),
+                    );
+                });
+            ui.add_space(3.0);
+            ui.vertical(|ui| {
+                ui.label(
+                    egui::RichText::new("NiceStudio")
+                        .size(19.0)
+                        .strong()
+                        .color(egui::Color32::from_rgb(233, 236, 244)),
+                );
+                ui.label(
+                    egui::RichText::new(self.t(
+                        "Companheiro nativo em Rust para Linux / Vinegar",
+                        "Linux / Vinegar向けRustネイティブコンパニオン",
+                    ))
+                    .size(10.5)
+                    .color(egui::Color32::from_rgb(142, 151, 173)),
+                );
+            });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 egui::ComboBox::from_id_salt("language")
                     .selected_text(if self.language == Language::Japanese {
@@ -373,37 +609,79 @@ impl NiceStudioApp {
                     } else {
                         "Português"
                     })
+                    .width(116.0)
                     .show_ui(ui, |ui| {
                         ui.selectable_value(&mut self.language, Language::Portuguese, "Português");
                         ui.selectable_value(&mut self.language, Language::Japanese, "日本語");
                     });
             });
         });
-        ui.label(self.t(
-            "Aplica temas e cores do editor, gerencia fontes, inicia o Studio e monitora a CPU.",
-            "テーマとスクリプトエディターの色、フォント、Studioの起動、CPU制限を管理します。",
-        ));
+        ui.add_space(7.0);
+        ui.label(
+            egui::RichText::new(self.t(
+                "Aplica temas e cores do editor, gerencia fontes, inicia o Studio e monitora a CPU.",
+                "テーマとスクリプトエディターの色、フォント、Studioの起動、CPU制限を管理します。",
+            ))
+            .size(11.5)
+            .color(egui::Color32::from_rgb(142, 151, 173)),
+        );
+        ui.add_space(2.0);
         ui.separator();
+        if previous_language != self.language {
+            self.persist();
+        }
     }
 
     fn render_tabs(&mut self, ui: &mut egui::Ui) {
+        let labels = [
+            self.t("Bem-vindo", "ようこそ"),
+            self.t("Cores Script", "スクリプトの色"),
+            self.t("Studio e CPU", "StudioとCPU"),
+            self.t("Fontes", "フォント"),
+        ];
+
         ui.horizontal(|ui| {
-            for (index, label) in [
-                self.t("Tema e cores dos scripts", "テーマとスクリプトの色"),
-                self.t("Iniciar Studio e CPU", "Studioの起動とCPU"),
-                self.t("Fontes", "フォント"),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                if ui
-                    .selectable_label(self.active_tab == index, label)
-                    .clicked()
-                {
+            for (index, label) in labels.into_iter().enumerate() {
+                let selected = self.active_tab == index;
+                let fill = if selected {
+                    egui::Color32::from_rgb(38, 44, 63)
+                } else {
+                    egui::Color32::from_rgb(14, 16, 22)
+                };
+                let stroke = if selected {
+                    egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(60, 70, 96))
+                } else {
+                    egui::Stroke::new(1.0_f32, egui::Color32::TRANSPARENT)
+                };
+                let color = if selected {
+                    egui::Color32::WHITE
+                } else {
+                    egui::Color32::from_rgb(142, 151, 173)
+                };
+                let response = ui.add(
+                    egui::Button::new(egui::RichText::new(label).size(12.5).color(color).strong())
+                        .fill(fill)
+                        .stroke(stroke)
+                        .corner_radius(egui::CornerRadius::same(7))
+                        .min_size(egui::vec2(112.0, 36.0)),
+                );
+                if selected {
+                    let indicator = egui::Rect::from_min_size(
+                        egui::pos2(response.rect.left() + 12.0, response.rect.bottom() - 3.0),
+                        egui::vec2((response.rect.width() - 24.0).max(20.0), 2.0),
+                    );
+                    ui.painter().rect_filled(
+                        indicator,
+                        egui::CornerRadius::ZERO,
+                        egui::Color32::from_rgb(37, 99, 235),
+                    );
+                }
+                if response.clicked() {
                     self.active_tab = index;
                 }
             }
         });
+        ui.add_space(4.0);
         ui.separator();
     }
 
@@ -631,30 +909,74 @@ impl NiceStudioApp {
 impl eframe::App for NiceStudioApp {
     fn update(&mut self, context: &egui::Context, _frame: &mut eframe::Frame) {
         self.update_status(context);
-        egui::TopBottomPanel::top("header").show(context, |ui| self.render_header(ui));
-        egui::TopBottomPanel::bottom("status").show(context, |ui| {
-            ui.separator();
-            if self.busy {
+
+        egui::TopBottomPanel::top("header")
+            .resizable(false)
+            .frame(
+                egui::Frame::new()
+                    .fill(egui::Color32::from_rgb(14, 16, 22))
+                    .inner_margin(egui::Margin::symmetric(18, 12)),
+            )
+            .show(context, |ui| self.render_header(ui));
+
+        egui::TopBottomPanel::bottom("status")
+            .resizable(false)
+            .frame(
+                egui::Frame::new()
+                    .fill(egui::Color32::from_rgb(25, 30, 42))
+                    .stroke(egui::Stroke::new(
+                        1.0_f32,
+                        egui::Color32::from_rgb(42, 49, 69),
+                    ))
+                    .inner_margin(egui::Margin::symmetric(16, 7)),
+            )
+            .show(context, |ui| {
                 ui.horizontal(|ui| {
-                    ui.spinner();
-                    ui.label(&self.status);
+                    if self.busy {
+                        ui.spinner();
+                    } else if self.error_status {
+                        ui.label(
+                            egui::RichText::new("●").color(egui::Color32::from_rgb(248, 113, 113)),
+                        );
+                    } else {
+                        ui.label(
+                            egui::RichText::new("●").color(egui::Color32::from_rgb(52, 211, 153)),
+                        );
+                    }
+                    let color = if self.error_status {
+                        egui::Color32::from_rgb(248, 113, 113)
+                    } else {
+                        egui::Color32::from_rgb(142, 151, 173)
+                    };
+                    ui.label(egui::RichText::new(&self.status).size(11.0).color(color));
                 });
-            } else if self.error_status {
-                ui.colored_label(egui::Color32::LIGHT_RED, &self.status);
-            } else {
-                ui.label(&self.status);
-            }
-        });
-        egui::CentralPanel::default().show(context, |ui| {
-            self.render_tabs(ui);
-            egui::ScrollArea::vertical()
-                .auto_shrink([false, false])
-                .show(ui, |ui| match self.active_tab {
-                    0 => self.render_theme(ui, context),
-                    1 => self.render_launch_cpu(ui, context),
-                    _ => self.render_fonts(ui, context),
-                });
-        });
+            });
+
+        egui::CentralPanel::default()
+            .frame(
+                egui::Frame::new()
+                    .fill(egui::Color32::from_rgb(14, 16, 22))
+                    .inner_margin(egui::Margin::same(16)),
+            )
+            .show(context, |ui| {
+                self.render_tabs(ui);
+                ui.add_space(11.0);
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| match self.active_tab {
+                        0 => self.render_welcome(ui),
+                        1 => {
+                            Self::panel_frame().show(ui, |ui| self.render_theme(ui, context));
+                        }
+                        2 => {
+                            Self::panel_frame().show(ui, |ui| self.render_launch_cpu(ui, context));
+                        }
+                        _ => {
+                            Self::panel_frame().show(ui, |ui| self.render_fonts(ui, context));
+                        }
+                    });
+            });
+
         if context.input(|input| input.viewport().close_requested()) {
             self.persist();
             if let Some(stop) = &self.cpu_stop {
@@ -678,13 +1000,14 @@ impl Drop for NiceStudioApp {
 pub fn run() -> Result<(), eframe::Error> {
     let mut options = eframe::NativeOptions::default();
     options.viewport = egui::ViewportBuilder::default()
-        .with_inner_size([860.0, 700.0])
-        .with_min_inner_size([680.0, 560.0]);
+        .with_inner_size([1260.0, 820.0])
+        .with_min_inner_size([820.0, 640.0]);
     options.renderer = eframe::Renderer::Glow;
     eframe::run_native(
         "NiceStudio",
         options,
         Box::new(|creation_context| {
+            NiceStudioApp::install_nicestudio_style(&creation_context.egui_ctx);
             install_japanese_font_fallback(&creation_context.egui_ctx);
             Ok(Box::new(NiceStudioApp::new()))
         }),

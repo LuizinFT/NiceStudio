@@ -15,6 +15,7 @@
 - Launcher nativo em Rust, versão 1.2.1.
 - Sem dependência de Python ou Tkinter.
 - Integração com Wine/Vinegar, temas Foundation e cores de script.
+- Interface Rust redesenhada para acompanhar a identidade visual Windows: paleta, cabeçalho, cartões arredondados, abas, atalhos iniciais e barra de status.
 - Backups, hashes, validação de caminhos e restauração transacional.
 - Descoberta de fontes japonesas via Fontconfig.
 - CI validou testes Rust, check musl, dependências ELF, CLI, instalador de atalhos e abertura real da interface em Xvfb.
