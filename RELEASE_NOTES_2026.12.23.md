@@ -1,0 +1,22 @@
+# NiceStudio 2026.12.23 (versão 1.2.1)
+
+## Windows x64
+- Corrige o texto de status cortado na aba **Fontes**: mensagem mais curta, com quebra de linha e área de status ampliada.
+- O executável inclui metadados de versão 1.2.1.
+- Mantém os mods distribuídos e o utilitário de configuração de links.
+
+## Linux x86_64
+- Launcher nativo em Rust, versão 1.2.1.
+- Sem dependência de Python ou Tkinter.
+- Integração com Wine/Vinegar, temas Foundation e cores de script.
+- Backups, hashes, validação de caminhos e restauração transacional.
+- Descoberta de fontes japonesas via Fontconfig.
+- CI validou testes Rust, check musl, dependências ELF, CLI, instalador de atalhos e abertura real da interface em Xvfb.
+
+## Downloads
+- `NiceStudio-Windows-x64.zip`
+- `NiceStudio-Linux-x86_64.zip`
+- `NiceStudio-Linux-x86_64.tar.gz`
+- Arquivos `SHA256SUMS-*.txt`
+
+O NiceStudio é um projeto independente e não é um produto oficial da Roblox.
