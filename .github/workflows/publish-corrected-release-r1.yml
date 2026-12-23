@@ -46,6 +46,7 @@ jobs:
           test -s artifacts/windows/NiceStudio-Windows-x64.zip
           test -s artifacts/windows/SHA256SUMS-Windows.txt
           (cd artifacts/linux && sha256sum -c SHA256SUMS-Linux.txt)
+          sed -i 's/\r$//' artifacts/windows/SHA256SUMS-Windows.txt
           (cd artifacts/windows && sha256sum -c SHA256SUMS-Windows.txt)
           echo "All five release assets are present and checksums match."
 
