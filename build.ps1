@@ -15,6 +15,7 @@ $cscCandidates = @(
     "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\MSBuild\Current\Bin\Roslyn\csc.exe",
     "C:\Program Files\Microsoft Visual Studio\2022\BuildTools\MSBuild\Current\Bin\Roslyn\csc.exe",
     "C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\Roslyn\csc.exe",
+    "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\MSBuild\Current\Bin\Roslyn\csc.exe",
     "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 )
 $csc = $cscCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
