@@ -10,7 +10,7 @@ on:
       - "NiceStudioLogo.png"
       - "src/**"
       - "README.md"
-      - "RELEASE_NOTES_2026.12.23.md"
+      - "RELEASE_NOTES_2026.12.23-r3.md"
       - "build.ps1"
       - ".github/workflows/linux.yml"
   workflow_dispatch:
@@ -240,13 +240,13 @@ jobs:
             gh release create "$RELEASE_TAG" \
               --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" \
-              --title "NiceStudio 2026.12.23 (1.2.3) - palette selection and font status r3" \
-              --notes-file RELEASE_NOTES_2026.12.23.md
+              --title "NiceStudio 2026.12.23 (1.2.3) - Editor color labels r3" \
+              --notes-file RELEASE_NOTES_2026.12.23-r3.md
           fi
           gh release upload "$RELEASE_TAG" \
             dist/NiceStudio-Linux-x86_64.zip \
             dist/NiceStudio-Linux-x86_64.tar.gz \
             dist/SHA256SUMS-Linux.txt \
             --clobber --repo "$GITHUB_REPOSITORY"
-          gh release edit "$RELEASE_TAG" --notes-file RELEASE_NOTES_2026.12.23.md --repo "$GITHUB_REPOSITORY"
+          gh release edit "$RELEASE_TAG" --notes-file RELEASE_NOTES_2026.12.23-r3.md --repo "$GITHUB_REPOSITORY"
           gh release view "$RELEASE_TAG" --json name,assets --repo "$GITHUB_REPOSITORY"
