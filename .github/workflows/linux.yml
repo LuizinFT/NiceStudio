@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - "Linux/**"
+      - "Windows/**"
+      - "Mods/**"
+      - "NiceStudioLogo.png"
       - "src/MainForm.cs"
       - "build.ps1"
       - ".github/workflows/linux.yml"
@@ -87,6 +90,29 @@ jobs:
           sh -n Linux/install-desktop.sh
           sh -n Linux/build-linux.sh
 
+      - name: Validate Windows executable Wine launcher
+        shell: bash
+        run: |
+          set -euo pipefail
+          sh -n Linux/NiceStudio-Windows-Wine.sh
+          test -s Windows/NiceStudio.exe
+          test -s Windows/NiceStudio.exe.config
+          temp_dir="$(mktemp -d)"
+          trap 'rm -rf "$temp_dir"' EXIT
+          mkdir -p "$temp_dir/bin" "$temp_dir/prefix/drive_c/users/steamuser/AppData/Local/Roblox"
+          cat > "$temp_dir/bin/wine" <<'SH'
+          #!/usr/bin/env sh
+          printf '%s\n' "$@" > "$NICESTUDIO_TEST_ARGS"
+          test -d "$WINEPREFIX/drive_c/users/steamuser/Downloads/NiceStudio/Mods"
+          SH
+          chmod +x "$temp_dir/bin/wine"
+          env NICESTUDIO_WINEPREFIX="$temp_dir/prefix" NICESTUDIO_TEST_ARGS="$temp_dir/arguments.txt" PATH="$temp_dir/bin:$PATH" Linux/NiceStudio-Windows-Wine.sh --test-argument "value with spaces"
+          grep -F "$GITHUB_WORKSPACE/Windows/NiceStudio.exe" "$temp_dir/arguments.txt"
+          grep -Fx -- "--test-argument" "$temp_dir/arguments.txt"
+          grep -Fx -- "value with spaces" "$temp_dir/arguments.txt"
+          test -f "$temp_dir/prefix/drive_c/users/steamuser/Downloads/NiceStudio/Mods/GIF Aleatório/mod.ini"
+          test -f "$temp_dir/prefix/drive_c/users/steamuser/Downloads/NiceStudio/Mods/Oneko/mod.ini"
+
       - name: Test native desktop shortcut installer from a path with spaces
         shell: bash
         run: |
@@ -146,7 +172,7 @@ jobs:
             exit 1
           ' bash "$binary"
 
-      - name: Package Rust-only Linux release
+      - name: Package native Linux and Windows/Wine release
         shell: bash
         run: |
           set -euo pipefail
@@ -154,8 +180,15 @@ jobs:
           mkdir -p "dist/$package"
           install -m 0755 Linux/rust-launcher/target/x86_64-unknown-linux-gnu/release/NiceStudio "dist/$package/NiceStudio"
           install -m 0755 Linux/NiceStudio-Linux.sh "dist/$package/NiceStudio-Linux.sh"
+          install -m 0755 Linux/NiceStudio-Windows-Wine.sh "dist/$package/NiceStudio-Windows-Wine.sh"
           install -m 0755 Linux/install-desktop.sh "dist/$package/install-desktop.sh"
           install -m 0644 Linux/README-Linux.txt "dist/$package/README-Linux.txt"
+          mkdir -p "dist/$package/Windows"
+          install -m 0644 Windows/NiceStudio.exe "dist/$package/Windows/NiceStudio.exe"
+          install -m 0644 Windows/NiceStudio.exe.config "dist/$package/Windows/NiceStudio.exe.config"
+          cp -a Mods "dist/$package/Mods"
+          find "dist/$package/Mods" -type f -name '*.bak*' -delete
+          find "dist/$package/Mods" -type f -name '*.backup*' -delete
           cd dist
           zip -9 -r "$package.zip" "$package"
           tar -czf "$package.tar.gz" "$package"
@@ -171,7 +204,12 @@ jobs:
           package_dir="$temp_dir/NiceStudio-Linux-x86_64"
           test -x "$package_dir/NiceStudio"
           test -x "$package_dir/NiceStudio-Linux.sh"
+          test -x "$package_dir/NiceStudio-Windows-Wine.sh"
           test -x "$package_dir/install-desktop.sh"
+          test -f "$package_dir/Windows/NiceStudio.exe"
+          test -f "$package_dir/Windows/NiceStudio.exe.config"
+          test -f "$package_dir/Mods/GIF Aleatório/mod.ini"
+          test -f "$package_dir/Mods/Oneko/mod.ini"
           ! find "$package_dir" -type f \( -name '*.py' -o -name '*.pyc' \) | grep .
           "$package_dir/NiceStudio" --version
           HOME="$temp_dir/home" XDG_DATA_HOME="$temp_dir/xdg" "$package_dir/install-desktop.sh"
@@ -208,4 +246,5 @@ jobs:
             dist/NiceStudio-Linux-x86_64.tar.gz \
             dist/SHA256SUMS-Linux.txt \
             --clobber --repo "$GITHUB_REPOSITORY"
+          gh release edit "$RELEASE_TAG" --notes-file RELEASE_NOTES_2026.12.23.md --repo "$GITHUB_REPOSITORY"
           gh release view "$RELEASE_TAG" --json name,assets --repo "$GITHUB_REPOSITORY"

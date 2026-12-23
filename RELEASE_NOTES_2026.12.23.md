@@ -13,6 +13,11 @@
 - Descoberta de fontes japonesas via Fontconfig.
 - CI validou testes Rust, check musl, dependências ELF, CLI, instalador de atalhos e abertura real da interface em Xvfb.
 
+## Compatibilidade Windows no Linux (experimental)
+- O pacote Linux agora inclui o executável WinForms `Windows/NiceStudio.exe` e um launcher para executá-lo pelo Wine.
+- O launcher tenta usar o prefixo do Vinegar, preserva pastas Mods já existentes e não instala nem altera runtimes do Wine.
+- A interface Rust continua sendo a opção Linux nativa recomendada; a variante Wine depende da compatibilidade WinForms/Win32 do ambiente.
+
 ## Downloads
 - `NiceStudio-Windows-x64.zip`
 - `NiceStudio-Linux-x86_64.zip`

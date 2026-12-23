@@ -1,5 +1,5 @@
 NiceStudio — Linux / Vinegar
-Versão do aplicativo Linux: 1.2.0 (Rust)
+Versão do aplicativo Linux: 1.2.1 (Rust)
 
 APLICATIVO NATIVO
 - A interface e o núcleo Linux são compilados em Rust.
@@ -7,6 +7,15 @@ APLICATIVO NATIVO
 - A interface funciona em sessões X11, XWayland e Wayland.
 - Seletores de arquivos usam XDG Desktop Portal quando disponível, com fallback compatível do rfd.
 - As configurações ficam em `~/.config/nicestudio-vinegar/config.json`; o estado e os backups ficam em `~/.local/state/nicestudio-vinegar/`.
+
+MODO DE COMPATIBILIDADE COM O EXECUTÁVEL WINDOWS (EXPERIMENTAL)
+- O pacote Linux também inclui o executável original `Windows/NiceStudio.exe` e seu `.config`.
+- Para abrir a interface Windows dentro do Wine, execute `./NiceStudio-Windows-Wine.sh`.
+- O launcher prioriza `NICESTUDIO_WINEPREFIX`, depois `VINEGAR_WINEPREFIX`/`WINEPREFIX`, e tenta detectar o prefixo Flatpak do Vinegar.
+- É necessário ter Wine instalado no Linux e Wine Mono ou .NET Framework compatível no prefixo selecionado. O launcher não instala runtimes nem executa winetricks; a primeira execução pode inicializar/atualizar o prefixo conforme o comportamento do próprio Wine.
+- Para escolher outro prefixo: `NICESTUDIO_WINEPREFIX="/caminho/do/prefixo" ./NiceStudio-Windows-Wine.sh`.
+- Os mods incluídos são copiados para `Downloads/NiceStudio/Mods` no perfil Wine somente quando essa pasta ainda não existe. Pastas já existentes nunca são sobrescritas.
+- Esta modalidade depende da compatibilidade WinForms/Win32 do Wine e é experimental; não há garantia de funcionamento idêntico em todas as distribuições ou versões. Para uso Linux nativo, prefira `./NiceStudio` (Rust).
 
 REQUISITOS
 - Linux x86_64.
