@@ -13,7 +13,7 @@ on:
       - "tools/**"
       - "README.md"
       - "setup-windows-links.ps1"
-      - "RELEASE_NOTES_2026.12.23-r3.md"
+      - "RELEASE_NOTES_2026.12.23-r4.md"
       - ".github/workflows/windows-release.yml"
   workflow_dispatch:
 
@@ -34,8 +34,8 @@ jobs:
           ./build.ps1
           $exe = Join-Path $PWD "Windows/NiceStudio.exe"
           $version = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
-          if ($version.ProductVersion -ne "1.2.2") {
-            throw "Expected product version 1.2.2, found $($version.ProductVersion)"
+          if ($version.ProductVersion -ne "1.2.4") {
+            throw "Expected product version 1.2.4, found $($version.ProductVersion)"
           }
           Write-Host "Built $exe ($($version.ProductVersion))"
 
@@ -57,7 +57,7 @@ jobs:
           Copy-Item "Windows/NiceStudio.exe.config" (Join-Path $package "Windows/NiceStudio.exe.config") -Force
           Copy-Item "README.md" (Join-Path $package "README.md") -Force
           Copy-Item "setup-windows-links.ps1" (Join-Path $package "setup-windows-links.ps1") -Force
-          Copy-Item "RELEASE_NOTES_2026.12.23-r3.md" (Join-Path $stage "RELEASE_NOTES_2026.12.23-r3.md") -Force
+          Copy-Item "RELEASE_NOTES_2026.12.23-r4.md" (Join-Path $stage "RELEASE_NOTES_2026.12.23-r4.md") -Force
 
           $modsTarget = Join-Path $package "Mods"
           New-Item -ItemType Directory -Force -Path $modsTarget | Out-Null
@@ -70,7 +70,7 @@ jobs:
 
           @'
           NiceStudio para Windows x64
-          Versão do aplicativo: 1.2.2
+          Versão do aplicativo: 1.2.4
           Release: 2026.12.23
 
           INSTALAÇÃO E ABERTURA
@@ -112,14 +112,14 @@ jobs:
           path: |
             ${{ runner.temp }}/NiceStudio-Windows-x64/NiceStudio-Windows-x64.zip
             ${{ runner.temp }}/NiceStudio-Windows-x64/SHA256SUMS-Windows.txt
-            ${{ runner.temp }}/NiceStudio-Windows-x64/RELEASE_NOTES_2026.12.23-r3.md
+            ${{ runner.temp }}/NiceStudio-Windows-x64/RELEASE_NOTES_2026.12.23-r4.md
           if-no-files-found: error
           retention-days: 30
 
       - name: Publish Windows package to the shared release
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: v2026.12.23-r3
+          RELEASE_TAG: v2026.12.23-r4
         shell: powershell
         run: |
           $ErrorActionPreference = "Continue"
@@ -135,7 +135,7 @@ jobs:
           }
           $ErrorActionPreference = "Stop"
           if (-not $found) {
-            gh release create $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "NiceStudio 2026.12.23 (1.2.3) - Editor color labels r3" --notes-file RELEASE_NOTES_2026.12.23-r3.md
+            gh release create $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "NiceStudio 2026.12.23 (1.2.4) - Editor color labels r4" --notes-file RELEASE_NOTES_2026.12.23-r4.md
           }
           $stage = Join-Path $env:RUNNER_TEMP "NiceStudio-Windows-x64"
           gh release upload $env:RELEASE_TAG `
