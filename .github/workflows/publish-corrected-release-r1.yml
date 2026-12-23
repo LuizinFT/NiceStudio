@@ -1,0 +1,76 @@
+name: Publish corrected NiceStudio release r1
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/publish-corrected-release-r1.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish-release:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Download validated Linux package from successful CI run
+        uses: actions/download-artifact@v4
+        with:
+          name: NiceStudio-Linux-x86_64
+          path: artifacts/linux
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: 51222375501
+
+      - name: Download validated Windows package from current CI run
+        uses: actions/download-artifact@v4
+        with:
+          name: NiceStudio-Windows-x64
+          path: artifacts/windows
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: 51225791002
+
+      - name: Verify every package and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s artifacts/linux/NiceStudio-Linux-x86_64.zip
+          test -s artifacts/linux/NiceStudio-Linux-x86_64.tar.gz
+          test -s artifacts/linux/SHA256SUMS-Linux.txt
+          test -s artifacts/windows/NiceStudio-Windows-x64.zip
+          test -s artifacts/windows/SHA256SUMS-Windows.txt
+          (cd artifacts/linux && sha256sum -c SHA256SUMS-Linux.txt)
+          (cd artifacts/windows && sha256sum -c SHA256SUMS-Windows.txt)
+          echo "All five release assets are present and checksums match."
+
+      - name: Create the new GitHub release and upload all assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: v2026.12.23-r1
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target 8d50fa8f4284a0b22252ace107088767b958b880 \
+              --title "NiceStudio 2026.12.23 (1.2.1) - Distribuição corrigida r1" \
+              --notes-file RELEASE_NOTES_2026.12.23.md
+          fi
+          gh release upload "$RELEASE_TAG" \
+            artifacts/linux/NiceStudio-Linux-x86_64.zip \
+            artifacts/linux/NiceStudio-Linux-x86_64.tar.gz \
+            artifacts/windows/NiceStudio-Windows-x64.zip \
+            artifacts/linux/SHA256SUMS-Linux.txt \
+            artifacts/windows/SHA256SUMS-Windows.txt \
+            --clobber --repo "$GITHUB_REPOSITORY"
+          gh release edit "$RELEASE_TAG" \
+            --notes-file RELEASE_NOTES_2026.12.23.md \
+            --repo "$GITHUB_REPOSITORY"
+          gh release view "$RELEASE_TAG" --json name,assets --repo "$GITHUB_REPOSITORY"
