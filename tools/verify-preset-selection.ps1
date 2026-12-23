@@ -16,6 +16,6 @@ foreach ($className in @("ScriptSchemeListBox", "PresetListBox")) {
 if (-not $form.Contains("_lstPresets.Invalidate();")) { throw "Script palette refresh must repaint the list." }
 if (-not $form.Contains("_layoutPresetList.Invalidate();")) { throw "Layout palette refresh must repaint the list." }
 if ($form.Contains("Para aplicar, clique em Aplicar fonte ao Studio.")) { throw "The redundant font instruction must stay removed." }
-if (-not $form.Contains(_lblFontsStatus.Text = "Fonte: " + fam + " - " + st;)) { throw "The compact font status must keep the selected family and style." }
+if ($form.IndexOf('Fonte: " + fam + " - " + st;', [StringComparison]::Ordinal) -lt 0) { throw "The font status must keep family and style in a single compact line." }
 if (-not $form.Contains("Math.Min(Ui.S(20), noteSpace - Ui.S(22))")) { throw "The font status area is not compact." }
-Write-Host "UI regression checks passed."
+Write-Host "UI regression checks passed: exclusive palette selection and compact font status."
