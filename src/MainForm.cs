@@ -94,7 +94,7 @@ namespace StudioChroma
         private FlatButton _btnBaseDark, _btnBaseLight, _btnAccentReset, _btnSave, _btnOpen, _btnExportVinegar;
         private FlatButton _btnCategory, _btnApplyHex, _btnEditColor, _btnResetColor;
         private FlatButton _btnOpenFolder, _btnRestore, _btnApply, _btnLaunch, _btnCheckEnvironment;
-        private DarkTextBox _txtSearch, _txtHex, _txtPresetSearch;
+        private DarkTextBox _txtSearch, _txtHex, _txtPresetSearch, _txtScriptPresetSearch;
         private AccentSwatch _accentSwatch;
         private ToggleCheck _chkOnlyModified;
         private ScriptSchemeListBox _lstPresets;
@@ -496,6 +496,9 @@ namespace StudioChroma
             _btnBaseDark.Visible = false; _btnBaseLight.Visible = false;
             _lstPresets = new ScriptSchemeListBox();
             _lstPresets.ApplyMetrics();
+            _txtScriptPresetSearch = new DarkTextBox();
+            _txtScriptPresetSearch.Placeholder = "Pesquisar esquema de script (ex.: Night Owl, Cobalt2, Tokyo Night)...";
+            _txtScriptPresetSearch.SetInnerBackColor(Ui.InputBg);
             _lblAccentCaption = MkLabel("COR DE DESTAQUE", Ui.F(8f, FontStyle.Bold), Ui.TextMuted, Ui.Panel);
             _accentSwatch = new AccentSwatch();
             _lblAccentHex = MkLabel("#335FFF", Ui.F(11f, FontStyle.Bold, "Consolas"), Ui.Text, Ui.Panel);
@@ -509,7 +512,7 @@ namespace StudioChroma
             _btnSave = new FlatButton("Salvar tema…", ButtonKind.Ghost); _btnSave.Font = Ui.F(8.75f, FontStyle.Bold);
             _btnOpen = new FlatButton("Abrir tema…", ButtonKind.Ghost); _btnOpen.Font = Ui.F(8.75f, FontStyle.Bold);
             _btnExportVinegar = new FlatButton("Exportar para Linux / Vinegar", ButtonKind.Ghost); _btnExportVinegar.Font = Ui.F(8.5f, FontStyle.Bold);
-            _centerPanel.Controls.AddRange(new Control[] { _lblBaseCaption, _btnBaseDark, _btnBaseLight, _lblPresetsCaption, _lstPresets, _lblAccentCaption, _accentSwatch, _lblAccentHex, _lblAccentHint, _btnAccentReset, _btnSave, _btnOpen, _btnExportVinegar });
+            _centerPanel.Controls.AddRange(new Control[] { _lblBaseCaption, _btnBaseDark, _btnBaseLight, _lblPresetsCaption, _txtScriptPresetSearch, _lstPresets, _lblAccentCaption, _accentSwatch, _lblAccentHex, _lblAccentHint, _btnAccentReset, _btnSave, _btnOpen, _btnExportVinegar });
 
             // left: searchable per-color customization
             _txtSearch = new DarkTextBox(); _txtSearch.Placeholder = "Buscar cor do script (ex.: comentário, string, palavra-chave)…"; _txtSearch.SetInnerBackColor(Ui.InputBg);
@@ -1653,6 +1656,7 @@ namespace StudioChroma
             _btnBaseDark.Click += delegate { SetBase(ThemeEngine.BaseDark); };
             _btnBaseLight.Click += delegate { SetBase(ThemeEngine.BaseLight); };
             _lstPresets.SelectedIndexChanged += Scheme_Selected;
+            _txtScriptPresetSearch.TextChanged2 += delegate { RefreshPresets(); };
             // Fontes
             _txtFontSearch.TextChanged2 += delegate { if (!_updatingFonts) RefreshFontsList(); };
             _lstFonts.SelectedIndexChanged += delegate
@@ -1838,9 +1842,11 @@ namespace StudioChroma
         {
             int p = Ui.S(16), sw = cw - p * 2;
             int y = Ui.S(12);
-            // Apenas o seletor de esquemas de cores do editor de scripts fica visível.
+            // O campo de busca fica acima da lista para facilitar a navegação por muitos esquemas.
             _lblPresetsCaption.Bounds = new Rectangle(p, y, sw, Ui.S(18));
-            y += Ui.S(20);
+            y += Ui.S(22);
+            _txtScriptPresetSearch.Bounds = new Rectangle(p, y, sw, Ui.S(32));
+            y += Ui.S(39);
 
             int filesH = Ui.S(72);
             int listH = Math.Max(Ui.S(110), ch - p - filesH - y - Ui.S(7));
@@ -2742,13 +2748,18 @@ namespace StudioChroma
             _lstPresets.BeginUpdate();
             _lstPresets.Items.Clear();
             string curId = _profile.Dark != null ? _profile.Dark.ScriptScheme : ScriptThemes.DefaultSchemeId;
-            int sel = 0;
+            string query = _txtScriptPresetSearch != null ? (_txtScriptPresetSearch.Text ?? "").Trim() : "";
+            int selected = -1;
             for (int i = 0; i < ScriptThemes.All.Length; i++)
             {
-                _lstPresets.Items.Add(ScriptThemes.All[i]);
-                if (string.Equals(ScriptThemes.All[i].Id, curId, StringComparison.OrdinalIgnoreCase)) sel = i;
+                ScriptScheme scheme = ScriptThemes.All[i];
+                string searchable = (scheme.Name ?? "") + " " + (scheme.Id ?? "") + " " + (scheme.Desc ?? "");
+                if (query.Length > 0 && searchable.IndexOf(query, StringComparison.CurrentCultureIgnoreCase) < 0)
+                    continue;
+                int itemIndex = _lstPresets.Items.Add(scheme);
+                if (string.Equals(scheme.Id, curId, StringComparison.OrdinalIgnoreCase)) selected = itemIndex;
             }
-            if (_lstPresets.Items.Count > 0) _lstPresets.SelectedIndex = sel;
+            if (selected >= 0) _lstPresets.SelectedIndex = selected;
             _lstPresets.EndUpdate();
             _lstPresets.Invalidate();
             _updatingUi = false;
