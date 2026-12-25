@@ -12,9 +12,9 @@ using System.Windows.Forms;
 namespace StudioChroma
 {
     /// <summary>
-    /// Visual Vidro: amplia o viewport 3D nativo para ocupar a area de trabalho
-    /// atras dos paineis laterais/inferiores. Somente esses paineis recebem vidro;
-    /// o viewport central, a interface do jogo e o HUD permanecem sem opacidade global.
+    /// Visual Vidro: aplica material translucido somente ao fundo dos paineis laterais
+    /// e inferior. Nunca redimensiona, move ou reordena janelas do Roblox Studio;
+    /// o layout e o viewport permanecem sob controle do gerenciador Qt do Studio.
     /// </summary>
     internal static class GlassRuntime
     {
@@ -190,13 +190,12 @@ namespace StudioChroma
             IntPtr trackedViewport = IntPtr.Zero;
             DateTime nextSearch = DateTime.MinValue;
             DateTime nextLayoutCheck = DateTime.MinValue;
-            DateTime mismatchSince = DateTime.MinValue;
-            DateTime lastLayoutApply = DateTime.MinValue;
             DateTime configWriteUtc = DateTime.MinValue;
             GlassConfig config = new GlassConfig();
             bool configLoaded = false;
             bool loggedApply = false;
-            bool loggedLayoutFailure = false;
+            int lastLoggedOpacity = -1;
+            int lastLoggedBlur = -1;
             bool loggedTransparencyFailure = false;
 
             try
@@ -233,10 +232,9 @@ namespace StudioChroma
                         trackedViewport = IntPtr.Zero;
                         nextSearch = DateTime.MinValue;
                         nextLayoutCheck = DateTime.MinValue;
-                        mismatchSince = DateTime.MinValue;
-                        lastLayoutApply = DateTime.MinValue;
                         loggedApply = false;
-                        loggedLayoutFailure = false;
+                        lastLoggedOpacity = -1;
+                        lastLoggedBlur = -1;
                         loggedTransparencyFailure = false;
                     }
 
@@ -261,37 +259,15 @@ namespace StudioChroma
 
                     if (now >= nextLayoutCheck)
                     {
-                        nextLayoutCheck = now.AddMilliseconds(100);
+                        // A geometria do Roblox Studio pertence ao layout manager do Qt.
+                        // Redimensionar Body/DockHost/Center e seus descendentes faz o Qt
+                        // recalcular os docks e causa o efeito de "layout quebrado".
+                        // O Visual Vidro agora e estritamente nao-invasivo: nao move,
+                        // redimensiona nem reordena nenhuma janela do Studio.
+                        nextLayoutCheck = now.AddMilliseconds(250);
                         LayoutInfo layout;
                         if (TryLocateLayout(window, trackedViewport, out layout))
                         {
-                            bool mismatch = NeedsExpandedLayout(layout);
-                            if (!mismatch) mismatchSince = DateTime.MinValue;
-                            else
-                            {
-                                if (mismatchSince == DateTime.MinValue) mismatchSince = now;
-                                bool initial = !loggedApply;
-                                bool stable = (now - mismatchSince).TotalMilliseconds >= (initial ? 0 : 420);
-                                bool cooled = lastLayoutApply == DateTime.MinValue || (now - lastLayoutApply).TotalMilliseconds >= 1200;
-                                if (stable && cooled)
-                                {
-                                    if (ApplyExpandedLayout(layout))
-                                    {
-                                        lastLayoutApply = now;
-                                        mismatchSince = DateTime.MinValue;
-                                        loggedApply = true;
-                                        loggedLayoutFailure = false;
-                                        ModRuntime.Log("Visual Vidro: viewport 3D expandido atras dos paineis; opacidade " +
-                                            config.OpacityPercent + "%; desfoque " + (config.Blur ? "ativado" : "desativado") + ".");
-                                    }
-                                    else if (!loggedLayoutFailure)
-                                    {
-                                        loggedLayoutFailure = true;
-                                        ModRuntime.Log("Visual Vidro: nao foi possivel expandir o viewport com seguranca; o layout original foi preservado.");
-                                    }
-                                }
-                            }
-
                             List<IntPtr> panels = GetGlassPanels(layout);
                             bool panelFailure = false;
                             byte alpha = (byte)Math.Max(1, Math.Min(255,
@@ -300,6 +276,17 @@ namespace StudioChroma
                             {
                                 if (!ApplyPanelGlass(panel, alpha, config.Blur)) panelFailure = true;
                             }
+
+                            int blurState = config.Blur ? 1 : 0;
+                            if (!loggedApply || lastLoggedOpacity != config.OpacityPercent || lastLoggedBlur != blurState)
+                            {
+                                loggedApply = true;
+                                lastLoggedOpacity = config.OpacityPercent;
+                                lastLoggedBlur = blurState;
+                                ModRuntime.Log("Visual Vidro: vidro aplicado somente ao fundo dos paineis; layout nativo preservado; opacidade " +
+                                    config.OpacityPercent + "%; desfoque " + (config.Blur ? "ativado" : "desativado") + ".");
+                            }
+
                             if (panelFailure && !loggedTransparencyFailure)
                             {
                                 loggedTransparencyFailure = true;

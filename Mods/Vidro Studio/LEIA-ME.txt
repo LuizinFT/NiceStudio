@@ -1,28 +1,28 @@
-VISUAL VIDRO — CAMPO DE VISÃO AMPLIADO COM PAINÉIS TRANSLÚCIDOS
+VISUAL VIDRO — PAINÉIS TRANSLÚCIDOS SEM ALTERAR O LAYOUT
 
-O Visual Vidro amplia o viewport 3D nativo do Roblox Studio por baixo dos
-painéis laterais e inferiores. Assim, o mapa que aparece através do vidro é
-uma continuação real da cena renderizada pelo próprio Studio: não é uma cópia,
-um espelhamento ou uma captura de tela com taxa de quadros independente.
+O Visual Vidro aplica o material nativo de vidro/transparência do Windows
+somente ao fundo dos painéis laterais e inferior do Roblox Studio.
 
-O viewport central permanece ativo e nítido. A transparência é aplicada apenas
-ao fundo dos painéis, sem reduzir a opacidade global da janela do Roblox Studio
-ou alterar a interface normal do jogador/GUI do jogo. Textos, ícones e controles
-permanecem em primeiro plano.
+O mod não redimensiona, desloca ou reordena o viewport, os painéis, as barras
+ou qualquer janela interna do Studio. O layout de encaixe (docks) continua sob
+controle do próprio Roblox Studio, evitando conflitos com o gerenciador Qt.
+
+Textos, ícones e controles permanecem na frente do efeito. O viewport central,
+as ferramentas e a interface/GUI do jogo não recebem opacidade global.
 
 COMO USAR
 1. Na aba Mods do NiceStudio, instale o Visual Vidro.
-2. Clique em Configurar Mod para abrir a mini janela de configuração interna.
-3. Opacidade: ajuste de 30 a 100. Valores menores mostram mais do mapa através
-   dos painéis; 100 deixa os painéis opacos.
-4. Desfoque: ative para aplicar o efeito de vidro fosco ao fundo dos painéis.
-5. Clique em Salvar. As alterações são aplicadas ao Roblox Studio aberto sem
-   reiniciar o mod.
-6. Clique em Remover Mod para restaurar o layout e os estilos originais.
+2. Clique em Configurar Mod para abrir a janela de configuração.
+3. Opacidade: ajuste de 30 a 100. Valores menores deixam o material mais
+   transparente; 100 deixa o fundo dos painéis opaco.
+4. Desfoque: ative para aplicar o efeito de vidro fosco do Windows.
+5. Clique em Salvar. A alteração é aplicada sem reiniciar o Studio.
+6. Clique em Remover Mod para restaurar o material original dos painéis.
 
 OBSERVAÇÕES
-- O viewport central e a GUI normal do jogador não recebem opacidade global.
-- O mapa extra é desenhado pelo mesmo renderizador 3D do Studio, sem captura.
-- O auxiliar é encerrado e o layout original é restaurado ao fechar o Studio
-  ou remover o mod.
+- Não há captura, espelhamento ou segunda imagem do viewport.
+- O mod não muda o tamanho, a posição, o z-order ou o estado de encaixe.
+- O efeito é aplicado somente aos fundos dos painéis identificados.
+- Ao fechar o Studio ou remover o mod, o efeito é desativado e os estilos
+  originais são restaurados.
 - A configuração é mantida em vidro.ini para compatibilidade entre versões.
