@@ -74,6 +74,8 @@ Mods preparados nesta versão:
 
 O player externo de GIF é executado pelo NiceStudio como janela-filha do Roblox Studio. Ele permanece dentro dos limites da área cliente, funciona com a janela maximizada ou restaurada e é ocultado/encerrado junto com a sessão do Studio.
 
+- **Visual Vidro** - amplia o viewport 3D nativo do Roblox Studio por baixo dos painéis laterais e inferiores translúcidos. O mapa visto através do vidro é renderizado pela própria cena 3D, sem captura espelhada ou um segundo player com FPS independente. O viewport central e a interface/GUI do jogador permanecem sem opacidade global. Use **Configurar Mod** para ajustar a opacidade (30–100) e o desfoque dentro do NiceStudio; as alterações são aplicadas ao Studio aberto. Remover o mod restaura os tamanhos e estilos originais dos painéis.
+
 Outros botões:
 
 - **Salvar tema… / Abrir tema…** — salva/carrega sua combinação (preset + destaque + ajustes individuais + esquema e ajustes das cores dos scripts) em arquivo `.json`.

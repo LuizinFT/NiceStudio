@@ -47,6 +47,14 @@ namespace StudioChroma
                         return;
                     }
 
+                    if (args.Length >= 4 &&
+                        int.TryParse(args[1], out studioPid) &&
+                        string.Equals(args[0], "--mod-glass", StringComparison.OrdinalIgnoreCase))
+                    {
+                        GlassRuntime.Run(studioPid, args[2], args[3]);
+                        return;
+                    }
+
                     if (string.Equals(args[0], "--install-bundled-mods", StringComparison.OrdinalIgnoreCase))
                     {
                         string mods = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Mods");

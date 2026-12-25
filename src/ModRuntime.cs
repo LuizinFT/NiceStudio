@@ -119,7 +119,7 @@ namespace StudioChroma
         /// <summary>Returns the largest visible top-level window owned by the given process.
         /// Process.MainWindowHandle can point to a transient splash/tool window while Studio
         /// is starting; picking the largest visible window avoids attaching overlays to it.</summary>
-        private static IntPtr FindStudioMainWindow(int processId)
+        internal static IntPtr FindStudioMainWindow(int processId)
         {
             IntPtr best = IntPtr.Zero;
             long bestArea = 0;
@@ -224,6 +224,8 @@ namespace StudioChroma
                 return Path.Combine(RuntimeRoot, "Gif");
             if (string.Equals(runtime, "Oneko", StringComparison.OrdinalIgnoreCase))
                 return Path.Combine(RuntimeRoot, "Oneko");
+            if (string.Equals(runtime, "Glass", StringComparison.OrdinalIgnoreCase))
+                return Path.Combine(RuntimeRoot, "Glass");
             throw new InvalidOperationException("Tipo de mod externo não suportado: " + runtime);
         }
 
@@ -253,6 +255,23 @@ namespace StudioChroma
             return Path.Combine(runtimeDirectory, "gifs");
         }
 
+        public static string GetGlassConfigPath()
+        {
+            string runtimeDirectory = GetRuntimeDirectory("Glass");
+            try
+            {
+                string pointer = Path.Combine(runtimeDirectory, "config-path.txt");
+                if (File.Exists(pointer))
+                {
+                    string configured = File.ReadAllText(pointer, Encoding.UTF8).Trim();
+                    if (!string.IsNullOrWhiteSpace(configured) && File.Exists(configured))
+                        return configured;
+                }
+            }
+            catch { }
+            return Path.Combine(runtimeDirectory, "vidro.ini");
+        }
+
         public static bool IsInstalled(string runtime)
         {
             try
@@ -276,6 +295,9 @@ namespace StudioChroma
                         if (!File.Exists(Path.Combine(images, i.ToString() + ".GIF"))) return false;
                     return true;
                 }
+
+                if (string.Equals(runtime, "Glass", StringComparison.OrdinalIgnoreCase))
+                    return Directory.Exists(directory) && File.Exists(Path.Combine(directory, "vidro.ini"));
 
                 return false;
             }
@@ -817,11 +839,42 @@ namespace StudioChroma
             Log("Oneko instalado: 32 sprites originais copiados para " + imagesTarget + ".");
         }
 
+        public static void InstallGlass(string configSource)
+        {
+            if (string.IsNullOrWhiteSpace(configSource) || !File.Exists(configSource))
+                throw new FileNotFoundException("O arquivo de configuração do Visual Vidro não foi encontrado.", configSource);
+
+            string target = GetRuntimeDirectory("Glass");
+            Directory.CreateDirectory(target);
+            File.Copy(configSource, Path.Combine(target, "vidro.ini"), true);
+            File.WriteAllText(Path.Combine(target, "config-path.txt"),
+                Path.GetFullPath(configSource), new UTF8Encoding(false));
+            File.WriteAllText(GetMarkerPath("Glass"),
+                "NiceStudio Visual Vidro; native viewport expansion and panel glass\r\n",
+                new UTF8Encoding(false));
+
+            // O monitor inicia exatamente um auxiliar por janela do Studio no próximo ciclo.
+            // Evita iniciar aqui um segundo processo que concorreria com EnsureHost no watcher.
+            EnsureWatcherRunning();
+            Log("Visual Vidro instalado: viewport 3D nativo ampliado e paineis translucidos.");
+
+        }
+
+        internal static string GetHelperPidPath(string runtime, int pid)
+        {
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "NiceStudio", "helpers", runtime + "-" + pid.ToString(CultureInfo.InvariantCulture) + ".pid");
+        }
+
         public static void Uninstall(string runtime)
         {
             string directory = GetRuntimeDirectory(runtime);
             string marker = GetMarkerPath(runtime);
             if (File.Exists(marker)) File.Delete(marker);
+            if (string.Equals(runtime, "Glass", StringComparison.OrdinalIgnoreCase))
+            {
+                try { GlassRuntime.RestoreAllStudioWindows(); } catch { }
+            }
             try
             {
                 if (Directory.Exists(directory))
@@ -1103,6 +1156,7 @@ namespace StudioChroma
                 // Providers that reject access remain excluded until a permitted URL is supplied.
                 bool gif = IsInstalled("Gif");
                 bool oneko = IsInstalled("Oneko");
+                bool glass = IsInstalled("Glass");
 
                 // Limite de 20% de CPU para o Roblox Studio, mesmo sem mods instalados.
                 // O monitor permanece ativo enquanto o Windows estiver ligado.
@@ -1145,6 +1199,9 @@ namespace StudioChroma
                         if (oneko)
                             EnsureHost("Oneko:" + pid, "Oneko", pid,
                                 Path.Combine(GetRuntimeDirectory("Oneko"), "images"), GetMarkerPath("Oneko"));
+                        if (glass)
+                            EnsureHost("Glass:" + pid, "Glass", pid,
+                                GetGlassConfigPath(), GetMarkerPath("Glass"));
                     }
                     catch (Exception ex) { Log("Falha ao detectar o Roblox Studio: " + ex.Message); }
                     finally { studio.Dispose(); }
@@ -1161,10 +1218,16 @@ namespace StudioChroma
                 {
                     TrackedHost host = item.Value;
                     bool installed = string.Equals(host.Runtime, "Gif", StringComparison.OrdinalIgnoreCase)
-                        ? gif : string.Equals(host.Runtime, "Oneko", StringComparison.OrdinalIgnoreCase) && oneko;
+                        ? gif
+                        : (string.Equals(host.Runtime, "Oneko", StringComparison.OrdinalIgnoreCase)
+                            ? oneko
+                            : string.Equals(host.Runtime, "Glass", StringComparison.OrdinalIgnoreCase) && glass);
                     if (!liveStudioIds.Contains(host.StudioPid) || !installed)
                     {
-                        StopHost(host.HostPid);
+                        // O auxiliar do vidro restaura o layout ao perceber que o marcador
+                        // sumiu ou que o Studio fechou. Nao o encerre a forca.
+                        if (!string.Equals(host.Runtime, "Glass", StringComparison.OrdinalIgnoreCase))
+                            StopHost(host.HostPid);
                         remove.Add(item.Key);
                     }
                     else if (!IsProcessAlive(host.HostPid))
@@ -1192,7 +1255,8 @@ namespace StudioChroma
                     ProcessStartInfo info = new ProcessStartInfo();
                     info.FileName = Application.ExecutablePath;
                     string modeArgument = string.Equals(runtime, "Oneko", StringComparison.OrdinalIgnoreCase)
-                        ? "--mod-oneko" : "--mod-gif";
+                        ? "--mod-oneko"
+                        : (string.Equals(runtime, "Glass", StringComparison.OrdinalIgnoreCase) ? "--mod-glass" : "--mod-gif");
                     info.Arguments = modeArgument + " " +
                         studioPid.ToString() + " " + Quote(payload) + " " + Quote(marker);
                     info.WorkingDirectory = Path.GetDirectoryName(Application.ExecutablePath);

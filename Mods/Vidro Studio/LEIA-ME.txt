@@ -1,0 +1,28 @@
+VISUAL VIDRO — CAMPO DE VISÃO AMPLIADO COM PAINÉIS TRANSLÚCIDOS
+
+O Visual Vidro amplia o viewport 3D nativo do Roblox Studio por baixo dos
+painéis laterais e inferiores. Assim, o mapa que aparece através do vidro é
+uma continuação real da cena renderizada pelo próprio Studio: não é uma cópia,
+um espelhamento ou uma captura de tela com taxa de quadros independente.
+
+O viewport central permanece ativo e nítido. A transparência é aplicada apenas
+ao fundo dos painéis, sem reduzir a opacidade global da janela do Roblox Studio
+ou alterar a interface normal do jogador/GUI do jogo. Textos, ícones e controles
+permanecem em primeiro plano.
+
+COMO USAR
+1. Na aba Mods do NiceStudio, instale o Visual Vidro.
+2. Clique em Configurar Mod para abrir a mini janela de configuração interna.
+3. Opacidade: ajuste de 30 a 100. Valores menores mostram mais do mapa através
+   dos painéis; 100 deixa os painéis opacos.
+4. Desfoque: ative para aplicar o efeito de vidro fosco ao fundo dos painéis.
+5. Clique em Salvar. As alterações são aplicadas ao Roblox Studio aberto sem
+   reiniciar o mod.
+6. Clique em Remover Mod para restaurar o layout e os estilos originais.
+
+OBSERVAÇÕES
+- O viewport central e a GUI normal do jogador não recebem opacidade global.
+- O mapa extra é desenhado pelo mesmo renderizador 3D do Studio, sem captura.
+- O auxiliar é encerrado e o layout original é restaurado ao fechar o Studio
+  ou remover o mod.
+- A configuração é mantida em vidro.ini para compatibilidade entre versões.

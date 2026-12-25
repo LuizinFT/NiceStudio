@@ -922,6 +922,19 @@ namespace StudioChroma
             return values;
         }
 
+        private static bool IsGlassRuntime(string runtimeMode)
+        {
+            return string.Equals(runtimeMode, "vidro", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(runtimeMode, "glass", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsGlassMod(ModEntry mod)
+        {
+            return mod != null &&
+                string.Equals(mod.Type, "ExternalApp", StringComparison.OrdinalIgnoreCase) &&
+                IsGlassRuntime(mod.RuntimeMode);
+        }
+
         private List<ModEntry> DiscoverMods()
         {
             List<ModEntry> entries = new List<ModEntry>();
@@ -960,6 +973,10 @@ namespace StudioChroma
                             !string.IsNullOrWhiteSpace(mod.AssetDirectory) &&
                             Path.GetFileName(mod.AssetDirectory) == mod.AssetDirectory)
                             runtime = "Oneko";
+                        else if (IsGlassRuntime(mod.RuntimeMode) &&
+                            !string.IsNullOrWhiteSpace(mod.AssetFile) &&
+                            Path.GetFileName(mod.AssetFile) == mod.AssetFile)
+                            runtime = "Glass";
                         else
                             continue;
 
@@ -1035,7 +1052,8 @@ namespace StudioChroma
                 string.Equals(mod.RuntimeMode, "gif", StringComparison.OrdinalIgnoreCase);
             bool isOnekoMod = string.Equals(mod.Type, "ExternalApp", StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(mod.RuntimeMode, "oneko", StringComparison.OrdinalIgnoreCase);
-            bool isToggleMod = isGifMod || isOnekoMod;
+            bool isGlassMod = IsGlassMod(mod);
+            bool isToggleMod = isGifMod || isOnekoMod || isGlassMod;
             int cardW = Ui.S(220), cardH = Ui.S(292);
             ModCardPanel card = new ModCardPanel();
             card.Width = cardW;
@@ -1062,9 +1080,9 @@ namespace StudioChroma
                 placeholder.Bounds = new Rectangle(0, 0, picture.Width, picture.Height);
                 picture.Controls.Add(placeholder);
             }
-            _tip.SetToolTip(picture, mod.Name + (mod.Description.Length > 0 ? Environment.NewLine + mod.Description : ""));
+            _tip.SetToolTip(picture, Localization.Translate(mod.Name) + (mod.Description.Length > 0 ? Environment.NewLine + Localization.Translate(mod.Description) : ""));
 
-            Label name = MkLabel(mod.Name, Ui.F(10f, FontStyle.Bold), Ui.Text, Ui.Panel);
+            Label name = MkLabel(Localization.Translate(mod.Name), Ui.F(10f, FontStyle.Bold), Ui.Text, Ui.Panel);
             name.Bounds = new Rectangle(Ui.S(6), Ui.S(184), cardW - Ui.S(14), Ui.S(26));
             name.TextAlign = ContentAlignment.MiddleCenter;
             name.AutoEllipsis = true;
@@ -1081,7 +1099,8 @@ namespace StudioChroma
             _tip.SetToolTip(install, isGifMod
                 ? (mod.Installed ? "O mod está instalado. Clique para removê-lo e desativar o player de GIFs." : "Instala o player de GIFs e ativa a sincronização automática dos links do documento.")
                 : (isOnekoMod ? (mod.Installed ? "O Oneko está instalado. Clique para removê-lo e desativar o gato na tela." : "Instala o Oneko e ativa o gato na tela enquanto o Roblox Studio estiver aberto.")
-                : (mod.Installed ? "Este mod já está instalado." : (mod.Type == "ExternalApp" ? "Instala o aplicativo externo e habilita sua execução automática com o Roblox Studio." : "Copia o plugin para a pasta local do Roblox Studio."))));
+                : (isGlassMod ? (mod.Installed ? "O Visual Vidro está instalado. Clique para removê-lo e restaurar o layout original do Roblox Studio." : "Instala o Visual Vidro e amplia o viewport 3D nativo por trás dos painéis translúcidos.")
+                : (mod.Installed ? "Este mod já está instalado." : (mod.Type == "ExternalApp" ? "Instala o aplicativo externo e habilita sua execução automática com o Roblox Studio." : "Copia o plugin para a pasta local do Roblox Studio.")))));
             bool gifColorTweenInProgress = false;
             install.Click += delegate
             {
@@ -1123,6 +1142,16 @@ namespace StudioChroma
                     "Remove somente o arquivo de plugin gerenciado por este mod.");
                 uninstall.Click += delegate { UninstallMod(mod); };
                 card.Controls.Add(uninstall);
+            }
+
+            if (isGlassMod)
+            {
+                FlatButton editGlass = new FlatButton(Localization.Translate("Configurar Mod"), ButtonKind.Secondary);
+                editGlass.Font = Ui.F(9f, FontStyle.Bold);
+                editGlass.Bounds = new Rectangle(Ui.S(7), Ui.S(250), cardW - Ui.S(16), Ui.S(30));
+                _tip.SetToolTip(editGlass, Localization.Translate("Abre a configuração interna do Visual Vidro para ajustar opacidade e desfoque sem sair do NiceStudio."));
+                editGlass.Click += delegate { ShowGlassConfigDialog(mod); };
+                card.Controls.Add(editGlass);
             }
 
             if (isGifMod)
@@ -1172,9 +1201,11 @@ namespace StudioChroma
             bool external = string.Equals(mod.Type, "ExternalApp", StringComparison.OrdinalIgnoreCase);
             bool isGif = external && string.Equals(mod.RuntimeMode, "gif", StringComparison.OrdinalIgnoreCase);
             bool isOneko = external && string.Equals(mod.RuntimeMode, "oneko", StringComparison.OrdinalIgnoreCase);
+            bool isGlass = IsGlassMod(mod);
             string typeText = isGif ? "Aplicativo externo (player de GIFs)"
                 : (isOneko ? "Aplicativo externo (Oneko)"
-                : (external ? "Aplicativo externo" : "Plugin do Roblox Studio"));
+                : (isGlass ? "Aplicativo externo (Visual Vidro)"
+                : (external ? "Aplicativo externo" : "Plugin do Roblox Studio")));
 
             List<KeyValuePair<string, string>> rows = new List<KeyValuePair<string, string>>();
             rows.Add(new KeyValuePair<string, string>("Tipo", typeText));
@@ -1199,6 +1230,11 @@ namespace StudioChroma
                 try { if (Directory.Exists(spritesPath)) spriteCount = Directory.GetFiles(spritesPath).Length; } catch { }
                 rows.Add(new KeyValuePair<string, string>("Sprites", spriteCount + (spriteCount == 1 ? " arquivo em " : " arquivos em ") + spritesPath));
             }
+            else if (isGlass)
+            {
+                rows.Add(new KeyValuePair<string, string>("Configuração", Path.Combine(mod.Folder, mod.AssetFile)));
+                rows.Add(new KeyValuePair<string, string>("Efeito", "Viewport 3D nativo ampliado por baixo dos painéis translúcidos; o mapa é renderizado em tempo real, sem captura espelhada."));
+            }
             else if (!string.IsNullOrWhiteSpace(mod.PluginFile))
             {
                 rows.Add(new KeyValuePair<string, string>("Plugin", mod.PluginFile));
@@ -1220,8 +1256,175 @@ namespace StudioChroma
                   "6. Com o Roblox Studio aberto, os GIFs importados entram na reprodução aleatória: outro GIF é escolhido quando a animação atual termina. Adicione mais endereços, um por linha, para ampliar a playlist.\n\n" +
                   "Dica: links diretos terminados em .gif costumam ser os mais confiáveis. Linhas vazias e linhas começando com #, ; ou // são ignoradas."
                 : null;
-            using (ModInfoDialog dialog = new ModInfoDialog(mod.Name, description, rows, gifHowTo))
+            string glassHowTo = isGlass
+                ? "1. Na aba Mods, localize o Visual Vidro e clique em Configurar Mod.\n\n" +
+                  "2. Ajuste a opacidade dos painéis pelo controle deslizante (30 a 100). Valores menores deixam o mapa mais visível; 100 desativa a transparência.\n\n" +
+                  "3. Ative Desfoque para aplicar vidro fosco à área dos painéis. O viewport central continua nítido.\n\n" +
+                  "4. Clique em Salvar. A alteração é gravada no perfil do mod e aplicada automaticamente ao Roblox Studio aberto.\n\n" +
+                  "5. O campo de visão é ampliado pelo viewport 3D nativo por trás dos painéis. Não há imagem duplicada, espelhada ou captura em baixa taxa de quadros.\n\n" +
+                  "6. O viewport central e a interface normal do jogador permanecem sem a opacidade do vidro. Para restaurar o layout original, clique em Remover Mod."
+                : null;
+            using (ModInfoDialog dialog = new ModInfoDialog(mod.Name, description, rows, gifHowTo ?? glassHowTo))
                 dialog.ShowDialog(this);
+        }
+
+        private void ShowGlassConfigDialog(ModEntry mod)
+        {
+            string configPath = string.IsNullOrWhiteSpace(mod.AssetFile) ? "" : Path.Combine(mod.Folder, mod.AssetFile);
+            if (string.IsNullOrWhiteSpace(configPath) || !File.Exists(configPath))
+            {
+                Warn("O arquivo de configuração do Visual Vidro não foi encontrado: " + (configPath ?? ""));
+                return;
+            }
+
+            int opacity = 88;
+            bool blur = false;
+            try
+            {
+                foreach (string raw in File.ReadAllLines(configPath, Encoding.UTF8))
+                {
+                    string line = (raw ?? "").Trim();
+                    int split = line.IndexOf('=');
+                    if (split <= 0) continue;
+                    string key = line.Substring(0, split).Trim();
+                    string value = line.Substring(split + 1).Trim();
+                    int number;
+                    if (key.Equals("Opacidade", StringComparison.OrdinalIgnoreCase) &&
+                        int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out number))
+                        opacity = Math.Max(30, Math.Min(100, number));
+                    else if (key.Equals("Desfoque", StringComparison.OrdinalIgnoreCase))
+                        blur = value == "1" || value.Equals("true", StringComparison.OrdinalIgnoreCase) ||
+                            value.Equals("sim", StringComparison.OrdinalIgnoreCase) || value.Equals("on", StringComparison.OrdinalIgnoreCase);
+                }
+            }
+            catch (Exception ex)
+            {
+                Warn("Não foi possível ler a configuração do Visual Vidro: " + ex.Message);
+                return;
+            }
+
+            using (Form dialog = new Form())
+            {
+                dialog.Text = Localization.Translate("Configurar Visual Vidro");
+                dialog.FormBorderStyle = FormBorderStyle.FixedDialog;
+                dialog.MaximizeBox = false;
+                dialog.MinimizeBox = false;
+                dialog.ShowInTaskbar = false;
+                dialog.StartPosition = FormStartPosition.CenterParent;
+                dialog.BackColor = Ui.Panel;
+                dialog.ForeColor = Ui.Text;
+                dialog.Font = Ui.F(9.5f);
+                dialog.AutoScaleMode = AutoScaleMode.None;
+                dialog.ClientSize = new Size(Ui.S(500), Ui.S(310));
+                dialog.KeyPreview = true;
+
+                int pad = Ui.S(22);
+                int contentW = dialog.ClientSize.Width - pad * 2;
+                Label title = MkLabel(Localization.Translate("Visual Vidro"), Ui.F(15f, FontStyle.Bold), Ui.Text, Ui.Panel);
+                title.Bounds = new Rectangle(pad, Ui.S(18), contentW, Ui.S(28));
+                dialog.Controls.Add(title);
+
+                Label description = MkLabel(Localization.Translate("Ajuste a transparência dos painéis e veja o mapa ampliado por trás deles. O viewport central continua sendo renderizado pelo Roblox Studio."), Ui.F(9.5f), Ui.TextMuted, Ui.Panel);
+                description.Bounds = new Rectangle(pad, Ui.S(54), contentW, Ui.S(42));
+                description.AutoEllipsis = true;
+                dialog.Controls.Add(description);
+
+                Label opacityLabel = MkLabel(Localization.Translate("Opacidade dos painéis"), Ui.F(9.5f, FontStyle.Bold), Ui.Text, Ui.Panel);
+                opacityLabel.Bounds = new Rectangle(pad, Ui.S(111), Ui.S(280), Ui.S(22));
+                dialog.Controls.Add(opacityLabel);
+
+                Label valueLabel = MkLabel(opacity.ToString(CultureInfo.InvariantCulture) + "%", Ui.F(11f, FontStyle.Bold), Ui.Accent, Ui.Panel);
+                valueLabel.Bounds = new Rectangle(dialog.ClientSize.Width - pad - Ui.S(68), Ui.S(108), Ui.S(68), Ui.S(26));
+                valueLabel.TextAlign = ContentAlignment.MiddleRight;
+                dialog.Controls.Add(valueLabel);
+
+                TrackBar opacitySlider = new TrackBar();
+                opacitySlider.Minimum = 30;
+                opacitySlider.Maximum = 100;
+                opacitySlider.Value = opacity;
+                opacitySlider.TickFrequency = 10;
+                opacitySlider.SmallChange = 1;
+                opacitySlider.LargeChange = 5;
+                opacitySlider.TickStyle = TickStyle.BottomRight;
+                opacitySlider.BackColor = Ui.Panel;
+                opacitySlider.Bounds = new Rectangle(pad - Ui.S(5), Ui.S(136), contentW - Ui.S(75), Ui.S(48));
+                opacitySlider.ValueChanged += delegate
+                {
+                    valueLabel.Text = opacitySlider.Value.ToString(CultureInfo.InvariantCulture) + "%";
+                };
+                dialog.Controls.Add(opacitySlider);
+
+                CheckBox blurCheck = new CheckBox();
+                blurCheck.Text = Localization.Translate("Desfoque de vidro nos painéis");
+                blurCheck.Checked = blur;
+                blurCheck.AutoSize = true;
+                blurCheck.FlatStyle = FlatStyle.Flat;
+                blurCheck.BackColor = Ui.Panel;
+                blurCheck.ForeColor = Ui.Text;
+                blurCheck.Font = Ui.F(9.5f);
+                blurCheck.Location = new Point(pad, Ui.S(202));
+                dialog.Controls.Add(blurCheck);
+
+                Label note = MkLabel(Localization.Translate("As alterações são aplicadas automaticamente ao Roblox Studio aberto. O mapa usa o renderizador nativo, sem uma captura espelhada."), Ui.F(8.5f), Ui.TextMuted, Ui.Panel);
+                note.Bounds = new Rectangle(pad, Ui.S(232), contentW, Ui.S(30));
+                note.AutoEllipsis = true;
+                dialog.Controls.Add(note);
+
+                FlatButton save = new FlatButton(Localization.Translate("Salvar"), ButtonKind.Primary);
+                save.Font = Ui.F(9f, FontStyle.Bold);
+                save.Bounds = new Rectangle(dialog.ClientSize.Width - pad - Ui.S(112) * 2 - Ui.S(10), Ui.S(265), Ui.S(112), Ui.S(32));
+                FlatButton cancel = new FlatButton(Localization.Translate("Cancelar"), ButtonKind.Secondary);
+                cancel.Font = Ui.F(9f, FontStyle.Bold);
+                cancel.Bounds = new Rectangle(dialog.ClientSize.Width - pad - Ui.S(112), Ui.S(265), Ui.S(112), Ui.S(32));
+
+                save.Click += delegate
+                {
+                    try
+                    {
+                        List<string> lines = new List<string>(File.ReadAllLines(configPath, Encoding.UTF8));
+                        bool hasOpacity = false, hasBlur = false;
+                        for (int i = 0; i < lines.Count; i++)
+                        {
+                            string trimmed = (lines[i] ?? "").Trim();
+                            if (trimmed.StartsWith("Opacidade=", StringComparison.OrdinalIgnoreCase) ||
+                                trimmed.StartsWith("Opacity=", StringComparison.OrdinalIgnoreCase))
+                            {
+                                lines[i] = "Opacidade=" + opacitySlider.Value.ToString(CultureInfo.InvariantCulture);
+                                hasOpacity = true;
+                            }
+                            else if (trimmed.StartsWith("Desfoque=", StringComparison.OrdinalIgnoreCase) ||
+                                     trimmed.StartsWith("Blur=", StringComparison.OrdinalIgnoreCase))
+                            {
+                                lines[i] = "Desfoque=" + (blurCheck.Checked ? "1" : "0");
+                                hasBlur = true;
+                            }
+                        }
+                        if (!hasOpacity) lines.Add("Opacidade=" + opacitySlider.Value.ToString(CultureInfo.InvariantCulture));
+                        if (!hasBlur) lines.Add("Desfoque=" + (blurCheck.Checked ? "1" : "0"));
+                        File.WriteAllLines(configPath, lines.ToArray(), new UTF8Encoding(false));
+
+                        string runtimeConfig = ModRuntime.GetGlassConfigPath();
+                        if (!string.IsNullOrWhiteSpace(runtimeConfig) &&
+                            !string.Equals(Path.GetFullPath(runtimeConfig), Path.GetFullPath(configPath), StringComparison.OrdinalIgnoreCase))
+                            File.Copy(configPath, runtimeConfig, true);
+
+                        dialog.DialogResult = DialogResult.OK;
+                        dialog.Close();
+                    }
+                    catch (Exception ex)
+                    {
+                        Warn("Não foi possível salvar a configuração do Visual Vidro: " + ex.Message);
+                    }
+                };
+                cancel.Click += delegate { dialog.Close(); };
+                dialog.Controls.Add(save);
+                dialog.Controls.Add(cancel);
+                dialog.KeyDown += delegate(object sender, KeyEventArgs e)
+                {
+                    if (e.KeyCode == Keys.Escape) { dialog.Close(); e.Handled = true; }
+                };
+                dialog.ShowDialog(this);
+            }
         }
 
         private void InstallMod(ModEntry mod)
@@ -1235,6 +1438,17 @@ namespace StudioChroma
                         ModRuntime.InstallOneko(Path.Combine(mod.Folder, mod.AssetDirectory), mod.LegacyPluginFile);
                         RefreshModsList();
                         Info("Mod instalado: " + mod.Name + "\n\nO gato aparece assim que o Roblox Studio terminar de iniciar e criar sua janela principal. Ele acompanha o ponteiro pela área de trabalho, faz as animações originais de espera e sono, e fecha automaticamente quando o Studio for encerrado ou o mod for removido.");
+                    }
+                    else if (IsGlassMod(mod))
+                    {
+                        ModRuntime.InstallGlass(Path.Combine(mod.Folder, mod.AssetFile));
+                        RefreshModsList();
+                        Info("Mod instalado: " + mod.Name +
+                            "\n\nO viewport 3D nativo é ampliado por baixo dos painéis translúcidos. A transparência afeta somente os painéis laterais e inferiores; o viewport central e a interface normal do jogador permanecem sem opacidade global." +
+                            (StudioLocator.IsRunning()
+                                ? "\n\nO efeito foi aplicado ao Studio que já está aberto."
+                                : "\n\nO efeito será aplicado automaticamente na próxima vez que o Roblox Studio abrir.") +
+                            "\n\nClique em Configurar Mod para ajustar a opacidade e o desfoque dentro do NiceStudio.");
                     }
                     else
                     {
@@ -1271,9 +1485,12 @@ namespace StudioChroma
             {
                 if (string.Equals(mod.Type, "ExternalApp", StringComparison.OrdinalIgnoreCase))
                 {
-                    ModRuntime.Uninstall(mod.RuntimeMode == "oneko" ? "Oneko" : "Gif");
+                    string runtime = mod.RuntimeMode == "oneko" ? "Oneko" : (IsGlassRuntime(mod.RuntimeMode) ? "Glass" : "Gif");
+                    ModRuntime.Uninstall(runtime);
                     RefreshModsList();
-                    Info("Mod removido: " + mod.Name + "\n\nO aplicativo externo será encerrado pelo monitor e não será iniciado nas próximas sessões.");
+                    Info(IsGlassMod(mod)
+                        ? "Mod removido: " + mod.Name + "\n\nO layout nativo do Roblox Studio e os estilos originais dos painéis foram restaurados. O Visual Vidro não será mais aplicado nas próximas sessões."
+                        : "Mod removido: " + mod.Name + "\n\nO aplicativo externo será encerrado pelo monitor e não será iniciado nas próximas sessões.");
                     return;
                 }
 

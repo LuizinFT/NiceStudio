@@ -10,7 +10,7 @@ on:
       - "NiceStudioLogo.png"
       - "src/**"
       - "README.md"
-      - "RELEASE_NOTES_2026.12.25-r2.md"
+      - "RELEASE_NOTES_2026.12.25-r3.md"
       - "build.ps1"
       - ".github/workflows/linux.yml"
   workflow_dispatch:
@@ -223,8 +223,8 @@ jobs:
           name: NiceStudio-Linux-x86_64
           path: |
             dist/NiceStudio-Linux-x86_64.zip
-            dist/NiceStudio-Linux-x86_64.tar.gz
-            dist/SHA256SUMS-Linux.txt
+
+
           if-no-files-found: error
           retention-days: 30
 
@@ -232,7 +232,7 @@ jobs:
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: v2026.12.25-r2
+          RELEASE_TAG: v2026.12.25-r3
         shell: bash
         run: |
           set -euo pipefail
@@ -240,13 +240,11 @@ jobs:
             gh release create "$RELEASE_TAG" \
               --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" \
-              --title "NiceStudio 2026.12.25 (1.2.7) - Expanded script palettes r2" \
-              --notes-file RELEASE_NOTES_2026.12.25-r2.md
+              --title "NiceStudio 2026.12.25 (1.2.8) - Visual Vidro" \
+              --notes-file RELEASE_NOTES_2026.12.25-r3.md
           fi
           gh release upload "$RELEASE_TAG" \
             dist/NiceStudio-Linux-x86_64.zip \
-            dist/NiceStudio-Linux-x86_64.tar.gz \
-            dist/SHA256SUMS-Linux.txt \
             --clobber --repo "$GITHUB_REPOSITORY"
-          gh release edit "$RELEASE_TAG" --title "NiceStudio 2026.12.25 (1.2.7) - Expanded script palettes r2" --notes-file RELEASE_NOTES_2026.12.25-r2.md --repo "$GITHUB_REPOSITORY"
+          gh release edit "$RELEASE_TAG" --title "NiceStudio 2026.12.25 (1.2.8) - Visual Vidro" --notes-file RELEASE_NOTES_2026.12.25-r3.md --repo "$GITHUB_REPOSITORY"
           gh release view "$RELEASE_TAG" --json name,assets --repo "$GITHUB_REPOSITORY"
