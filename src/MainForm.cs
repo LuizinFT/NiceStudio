@@ -2750,6 +2750,7 @@ namespace StudioChroma
             }
             if (_lstPresets.Items.Count > 0) _lstPresets.SelectedIndex = sel;
             _lstPresets.EndUpdate();
+            _lstPresets.Invalidate();
             _updatingUi = false;
         }
 
@@ -2785,6 +2786,7 @@ namespace StudioChroma
                 ? "NENHUM PRESET ENCONTRADO"
                 : "PRESETS DE INTERFACE · " + matches;
             _layoutPresetList.EndUpdate();
+            _layoutPresetList.Invalidate();
             _updatingUi = false;
         }
 

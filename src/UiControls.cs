@@ -311,7 +311,13 @@ namespace StudioChroma
             IntegralHeight = false;
             DoubleBuffered = true;
             TabStop = false;
+            SelectionMode = SelectionMode.One;
+        }
 
+        protected override void OnSelectedIndexChanged(EventArgs e)
+        {
+            base.OnSelectedIndexChanged(e);
+            Invalidate();
         }
 
         public void ApplyMetrics() { ItemHeight = Ui.S(54); }
@@ -814,7 +820,13 @@ namespace StudioChroma
             IntegralHeight = false;
             DoubleBuffered = true;
             TabStop = false;
+            SelectionMode = SelectionMode.One;
+        }
 
+        protected override void OnSelectedIndexChanged(EventArgs e)
+        {
+            base.OnSelectedIndexChanged(e);
+            Invalidate();
         }
 
         public void ApplyMetrics() { ItemHeight = Ui.S(54); }
