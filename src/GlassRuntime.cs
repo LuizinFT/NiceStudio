@@ -206,6 +206,7 @@ namespace StudioChroma
             GlassConfig config = new GlassConfig();
             bool configLoaded = false;
             bool loggedTransparencyFailure = false;
+            bool glassApplied = false;
 
             try
             {
@@ -252,10 +253,16 @@ namespace StudioChroma
 
                     if (!IsWindowVisible(window) || IsIconic(window))
                     {
+                        // Restaura os docks enquanto o Studio estiver minimizado;
+                        // o conteúdo do editor não fica visível como resíduo do efeito.
+                        if (glassApplied)
+                        {
+                            RestoreSavedWindows(window);
+                            glassApplied = false;
+                        }
                         Thread.Sleep(120);
                         continue;
                     }
-
                     DateTime now = DateTime.UtcNow;
                     if (trackedViewport == IntPtr.Zero || !IsWindow(trackedViewport) || !IsWindowVisible(trackedViewport) || now >= nextSearch)
                     {
@@ -294,6 +301,7 @@ namespace StudioChroma
                                 if (!ApplyPanelGlass(panel, alpha, config.Blur)) panelFailure = true;
                             }
 
+                            glassApplied = panels.Count > 0;
                             if (panelFailure && !loggedTransparencyFailure)
                             {
                                 loggedTransparencyFailure = true;
@@ -485,33 +493,17 @@ namespace StudioChroma
 
         private static List<IntPtr> GetGlassPanels(LayoutInfo layout)
         {
-            // A opacidade alfa aplicada ao dock pai jÃ¡ Ã© herdada pela composiÃ§Ã£o
-            // dos seus filhos. NÃ£o aplique alfa novamente nos subpainÃ©is Qt:
-            // isso multiplicaria a transparÃªncia e apagaria textos/controles.
+            // Somente os docks direito e inferior recebem transparência.
+            // Toolbox/Creator Store (dock esquerdo) permanece opaco.
+            // Não tocar na hierarquia central: ela contém abas, editor, toolbar e viewport.
             List<IntPtr> panels = new List<IntPtr>();
-            if (layout.LeftPanel != IntPtr.Zero && IsWindow(layout.LeftPanel) && IsWindowVisible(layout.LeftPanel))
-                panels.Add(layout.LeftPanel);
-            if (layout.RightPanel != IntPtr.Zero && IsWindow(layout.RightPanel) &&
-                IsWindowVisible(layout.RightPanel) && !panels.Contains(layout.RightPanel))
+            if (layout.RightPanel != IntPtr.Zero && IsWindow(layout.RightPanel) && IsWindowVisible(layout.RightPanel))
                 panels.Add(layout.RightPanel);
             if (layout.BottomPanel != IntPtr.Zero && IsWindow(layout.BottomPanel) &&
                 IsWindowVisible(layout.BottomPanel) && !panels.Contains(layout.BottomPanel))
                 panels.Add(layout.BottomPanel);
-
-            // Inclui a faixa de abas e a barra de ferramentas do viewport:
-            // ambas sao superficies do layout e devem revelar o conteudo atras.
-            // A geometria do viewport 3D permanece sob controle do layout nativo.
-            if (layout.CenterPath != null && layout.CenterPath.Count > 2)
-            {
-                IntPtr tabs = layout.CenterPath[2];
-                if (tabs != IntPtr.Zero && IsWindow(tabs) && IsWindowVisible(tabs) && !panels.Contains(tabs))
-                    panels.Add(tabs);
-            }
-            if (layout.Toolbar != IntPtr.Zero && IsWindow(layout.Toolbar) &&
-                IsWindowVisible(layout.Toolbar) && !panels.Contains(layout.Toolbar))
-                panels.Add(layout.Toolbar);            return panels;
+            return panels;
         }
-
         private static bool IsLayoutOnScreen(LayoutInfo layout)
         {
             RECT bodyRect, viewportRect;
