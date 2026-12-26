@@ -206,7 +206,6 @@ namespace StudioChroma
             GlassConfig config = new GlassConfig();
             bool configLoaded = false;
             bool loggedTransparencyFailure = false;
-            bool glassApplied = false;
 
             try
             {
@@ -253,16 +252,10 @@ namespace StudioChroma
 
                     if (!IsWindowVisible(window) || IsIconic(window))
                     {
-                        // Restaura os docks enquanto o Studio estiver minimizado;
-                        // o conteúdo do editor não fica visível como resíduo do efeito.
-                        if (glassApplied)
-                        {
-                            RestoreSavedWindows(window);
-                            glassApplied = false;
-                        }
                         Thread.Sleep(120);
                         continue;
                     }
+
                     DateTime now = DateTime.UtcNow;
                     if (trackedViewport == IntPtr.Zero || !IsWindow(trackedViewport) || !IsWindowVisible(trackedViewport) || now >= nextSearch)
                     {
@@ -301,7 +294,6 @@ namespace StudioChroma
                                 if (!ApplyPanelGlass(panel, alpha, config.Blur)) panelFailure = true;
                             }
 
-                            glassApplied = panels.Count > 0;
                             if (panelFailure && !loggedTransparencyFailure)
                             {
                                 loggedTransparencyFailure = true;
@@ -491,17 +483,46 @@ namespace StudioChroma
             return GetWindowRect(hwnd, out r) ? r.Bottom - r.Top : 0;
         }
 
+        private static IntPtr FindDeepestPanelSurface(IntPtr root)
+        {
+            if (root == IntPtr.Zero || !IsWindow(root)) return IntPtr.Zero;
+            RECT rootRect;
+            if (!GetWindowRect(root, out rootRect)) return root;
+            long rootArea = (long)(rootRect.Right - rootRect.Left) * (rootRect.Bottom - rootRect.Top);
+            int bestDepth = 0;
+            IntPtr best = root;
+            EnumChildWindows(root, delegate(IntPtr child, IntPtr state)
+            {
+                if (!IsWindowVisible(child)) return true;
+                RECT rect;
+                if (!GetWindowRect(child, out rect)) return true;
+                long area = (long)(rect.Right - rect.Left) * (rect.Bottom - rect.Top);
+                // Somente wrappers que cobrem quase todo o dock: ignora botoes,
+                // labels, abas e controles internos para nao esmaecer o texto.
+                if (area < rootArea * 55 / 100) return true;
+                int depth = GetDepth(child, root);
+                if (depth > bestDepth) { bestDepth = depth; best = child; }
+                return true;
+            }, IntPtr.Zero);
+            return best;
+        }
+
         private static List<IntPtr> GetGlassPanels(LayoutInfo layout)
         {
-            // Somente os docks direito e inferior recebem transparência.
-            // Toolbox/Creator Store (dock esquerdo) permanece opaco.
-            // Não tocar na hierarquia central: ela contém abas, editor, toolbar e viewport.
+            // O dock direito contem Workspace/Explorer e Properties como subpainéis.
+            // Aplique o efeito na superfície de fundo mais profunda, sem alterar
+            // geometria, ordem Z ou agrupamento dos dois docks.
             List<IntPtr> panels = new List<IntPtr>();
             if (layout.RightPanel != IntPtr.Zero && IsWindow(layout.RightPanel) && IsWindowVisible(layout.RightPanel))
-                panels.Add(layout.RightPanel);
-            if (layout.BottomPanel != IntPtr.Zero && IsWindow(layout.BottomPanel) &&
-                IsWindowVisible(layout.BottomPanel) && !panels.Contains(layout.BottomPanel))
-                panels.Add(layout.BottomPanel);
+            {
+                IntPtr surface = FindDeepestPanelSurface(layout.RightPanel);
+                if (surface != IntPtr.Zero) panels.Add(surface);
+            }
+            if (layout.BottomPanel != IntPtr.Zero && IsWindow(layout.BottomPanel) && IsWindowVisible(layout.BottomPanel))
+            {
+                IntPtr surface = FindDeepestPanelSurface(layout.BottomPanel);
+                if (surface != IntPtr.Zero && !panels.Contains(surface)) panels.Add(surface);
+            }
             return panels;
         }
         private static bool IsLayoutOnScreen(LayoutInfo layout)
@@ -720,34 +741,18 @@ namespace StudioChroma
             {
                 if (hwnd == IntPtr.Zero || !IsWindow(hwnd) || !IsWindowVisible(hwnd)) return true;
                 SavePanelStyle(hwnd);
-
                 IntPtr previousBlur = GetProp(hwnd, BlurMarker);
                 int desiredBlur = blur ? 2 : 1;
                 IntPtr previousAlpha = GetProp(hwnd, PanelGlassAlpha);
                 if (previousBlur == IntPtr.Zero || previousBlur.ToInt32() != desiredBlur ||
                     previousAlpha == IntPtr.Zero || previousAlpha.ToInt32() != alpha)
                 {
-                    // AccentPolicy sozinho nÃ£o torna estes docks Qt translÃºcidos em
-                    // todas as versÃµes do Windows. Use a composiÃ§Ã£o alfa real do HWND.
-                    // O efeito Ã© aplicado uma vez ao dock raiz, nÃ£o aos seus filhos.
-                    int style = GetWindowLong(hwnd, GWL_EXSTYLE);
-                    if ((style & WS_EX_LAYERED) == 0)
+                    bool applied = ApplyPanelBlur(hwnd, alpha, blur);
+                    if (!applied)
                     {
-                        SetWindowLong(hwnd, GWL_EXSTYLE, style | WS_EX_LAYERED);
-                        SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0,
-                            SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE |
-                            SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
-                    }
-
-                    bool alphaApplied = SetLayeredWindowAttributes(hwnd, 0, alpha, LWA_ALPHA);
-                    bool accentApplied = !blur || ApplyPanelBlur(hwnd, alpha, true);
-                    if (!alphaApplied)
-                    {
-                        ModRuntime.Log("Visual Vidro: o Windows recusou a opacidade alfa do painel (erro " +
-                            Marshal.GetLastWin32Error() + "). AccentPolicy=" + accentApplied + ".");
+                        ModRuntime.Log("Visual Vidro: DWM recusou transparencia no painel 0x" + hwnd.ToInt64().ToString("X") + ".");
                         return false;
                     }
-
                     SetProp(hwnd, BlurMarker, new IntPtr(desiredBlur));
                     SetProp(hwnd, PanelGlassAlpha, new IntPtr(alpha));
                 }
@@ -763,11 +768,9 @@ namespace StudioChroma
         private static bool ApplyPanelBlur(IntPtr hwnd, byte alpha, bool blur)
         {
             ACCENT_POLICY policy = new ACCENT_POLICY();
-            // Sem desfoque, remova o Accent visual e deixe a opacidade real
-            // ser controlada exclusivamente por WS_EX_LAYERED/LWA_ALPHA.
-            policy.AccentState = blur ? ACCENT_ENABLE_ACRYLICBLURBEHIND : ACCENT_DISABLED;
+            policy.AccentState = blur ? ACCENT_ENABLE_ACRYLICBLURBEHIND : ACCENT_ENABLE_TRANSPARENTGRADIENT;
             policy.AccentFlags = 2;
-            policy.GradientColor = unchecked((int)(((uint)alpha << 24) | 0x00212731));
+            policy.GradientColor = unchecked((int)(((uint)alpha << 24) | 0x00151A22));
             IntPtr memory = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(ACCENT_POLICY)));
             try
             {
@@ -781,7 +784,6 @@ namespace StudioChroma
             catch { return false; }
             finally { Marshal.FreeHGlobal(memory); }
         }
-
         private static int GetDepth(IntPtr hwnd, IntPtr root)
         {
             int depth = 0;

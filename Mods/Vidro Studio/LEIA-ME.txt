@@ -1,23 +1,20 @@
-VISUAL VIDRO — TRANSPARÊNCIA DOS PAINÉIS DO LAYOUT
+VISUAL VIDRO — TRANSPARÊNCIA DO LAYOUT
 
-O Visual Vidro aplica transparência somente aos painéis escuros do lado direito
-(Explorer/Properties e painéis acoplados) e ao painel inferior (Output e áreas
-acopladas), revelando o conteúdo atrás deles.
+O mod aplica transparência DWM às superfícies dos docks à direita e na parte
+inferior do Roblox Studio, permitindo enxergar o mapa 3D atrás do fundo escuro.
+A transparência é aplicada ao fundo dos painéis, sem aplicar alfa global à janela.
 
-LIMITES DO EFEITO
-- Toolbox / Creator Store à esquerda permanece totalmente opaca.
-- Editor de scripts, abas, barras de ferramentas e viewport 3D central não recebem
-  transparência; nenhum ancestral dessas áreas é alterado.
-- O viewport 3D não é movido, redimensionado ou expandido.
-- Ao minimizar o Roblox Studio, o efeito é removido dos painéis; ao restaurar a
-  janela, a transparência é aplicada novamente.
-- A instalação durante uma sessão ativa só inicializa o mod na próxima abertura
-  do Roblox Studio. Feche todas as janelas e abra novamente para ativar.
+- Explorer/Workspace e Properties permanecem como painéis separados conforme o
+  arranjo nativo do Roblox Studio; o mod não move, redimensiona ou agrupa docks.
+- Toolbox / Creator Store à esquerda permanece opaca.
+- Editor de scripts, abas e barras de ferramentas permanecem opacos.
+- O viewport 3D não é movido, redimensionado nem expandido pelo mod.
+- Ao minimizar o Studio, o efeito é removido; ao restaurar, é aplicado novamente.
+- Instalação durante uma sessão ativa só inicia na próxima abertura do Studio.
 
 CONFIGURAÇÃO
-Opacidade=60 corresponde a 60% de opacidade do painel. Aumente para deixar o painel
-mais sólido ou diminua para revelar mais do fundo. Desfoque=0 mantém o fundo nítido;
-Desfoque=1 tenta usar o material fosco do Windows.
+Opacidade=35 significa 35% de opacidade (65% de transparência). Aumente o valor
+para deixar o painel mais sólido. Desfoque=0 mantém o mapa nítido; Desfoque=1 usa
+vidro fosco do Windows.
 
-Para remover, use o botão Remover Mod no NiceStudio; os estilos originais são
-restaurados.
+Para remover, use Remover Mod no NiceStudio.
