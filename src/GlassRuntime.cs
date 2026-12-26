@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -497,7 +497,19 @@ namespace StudioChroma
             if (layout.BottomPanel != IntPtr.Zero && IsWindow(layout.BottomPanel) &&
                 IsWindowVisible(layout.BottomPanel) && !panels.Contains(layout.BottomPanel))
                 panels.Add(layout.BottomPanel);
-            return panels;
+
+            // Inclui a faixa de abas e a barra de ferramentas do viewport:
+            // ambas sao superficies do layout e devem revelar o conteudo atras.
+            // A geometria do viewport 3D permanece sob controle do layout nativo.
+            if (layout.CenterPath != null && layout.CenterPath.Count > 2)
+            {
+                IntPtr tabs = layout.CenterPath[2];
+                if (tabs != IntPtr.Zero && IsWindow(tabs) && IsWindowVisible(tabs) && !panels.Contains(tabs))
+                    panels.Add(tabs);
+            }
+            if (layout.Toolbar != IntPtr.Zero && IsWindow(layout.Toolbar) &&
+                IsWindowVisible(layout.Toolbar) && !panels.Contains(layout.Toolbar))
+                panels.Add(layout.Toolbar);            return panels;
         }
 
         private static bool IsLayoutOnScreen(LayoutInfo layout)
