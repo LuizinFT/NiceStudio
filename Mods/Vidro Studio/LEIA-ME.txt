@@ -1,40 +1,42 @@
-VISUAL VIDRO — CENÁRIO 3D AO VIVO AMPLIADO COM PAINÉIS TRANSLÚCIDOS
+VISUAL VIDRO — CENÁRIO 3D AO VIVO ATRÁS DOS PAINÉIS
 
-O Visual Vidro amplia o viewport 3D nativo do Roblox Studio para que a mesma
-cena continue por trás dos painéis laterais e inferior. O cenário é renderizado
-ao vivo pelo próprio Studio: não é captura, imagem duplicada, espelhamento ou
-uma segunda janela com FPS independente.
+O Visual Vidro amplia o viewport 3D nativo do Roblox Studio por trás dos docks
+laterais e inferior. A mesma cena é renderizada ao vivo pelo Studio: não é
+captura, imagem duplicada ou espelhamento.
 
-A expansão preserva a área de trabalho central e posiciona o viewport por trás
-dos docks, mantendo Explorer, Properties, Creator Store e os outros painéis na
-frente e utilizáveis. O vidro é aplicado aos fundos que o compositor do Windows
-aceita; textos, ícones e controles não recebem opacidade global.
+TRANSPARÊNCIA
+A opacidade é aplicada uma vez a cada dock principal (Creator Store, Explorer /
+Properties e o dock inferior). O cenário fica visível atrás dos painéis sem
+aplicar alfa repetidamente a cada subjanela Qt.
 
-IMPORTANTE SOBRE OS PAINÉIS INTERNOS
-Algumas superfícies internas de Explorer/Properties são pintadas pelo próprio
-Roblox Studio/Qt com um fundo opaco. Elas podem continuar escuras mesmo quando
-o viewport real está expandido por trás. O mod não força opacidade global nessas
-superfícies, pois isso também desbotaria textos, ícones e controles.
+O padrão é Opacidade=60 (60% de opacidade; aproximadamente 40% do cenário fica
+visível). Textos, ícones e controles também recebem o alfa do dock, portanto
+podem ficar um pouco mais suaves. Aumente a opacidade se precisar de maior
+legibilidade ou reduza para revelar mais do cenário.
+Desfoque=0 deixa a cena nítida; Desfoque=1 usa o material fosco do Windows quando
+disponível.
 
 COMO USAR
 1. Na aba Mods do NiceStudio, instale o Visual Vidro.
-2. Clique em Configurar Mod para abrir a janela de configuração.
-3. Opacidade: ajuste de 30 a 100. Valores menores mostram mais do cenário através
-   dos fundos que aceitam transparência. 38 é o novo padrão visual.
-4. Desfoque: desativado mostra o cenário com mais nitidez; ativado aplica vidro
-   fosco nos fundos compatíveis.
-5. Clique em Salvar. As alterações são aplicadas ao Roblox Studio aberto.
-6. Clique em Remover Mod para restaurar a geometria e os estilos originais.
+2. Clique em Configurar Mod para abrir a configuração.
+3. Opacidade: ajuste de 30 a 100. O valor padrão é 60.
+4. Desfoque: 0 = cena nítida; 1 = vidro fosco.
+5. Salve a configuração. O efeito é atualizado no Roblox Studio aberto.
+6. Remova o mod pelo NiceStudio para restaurar estilos e geometria originais.
 
-ESTABILIDADE DO LAYOUT
-- O viewport 3D nativo continua ampliado por trás dos docks; esse mecanismo não
-  foi removido.
-- A posição de cada janela é convertida para o sistema de coordenadas de cliente
-  do Windows.
+ESTABILIDADE E PAINÉIS
+- O viewport 3D nativo continua ampliado por trás dos docks.
+- A posição das janelas-filhas é convertida para as coordenadas de cliente do
+  Windows.
 - O mod só redimensiona quando a geometria ou a hierarquia realmente muda.
-- No máximo duas tentativas são feitas para uma mesma geometria.
-- Quando o Studio está minimizado ou seu viewport está fora da área visível,
-  o mod aguarda em vez de reposicionar janelas em coordenadas fora da tela.
-- Ao fechar o Studio ou remover o mod, posições, tamanhos, ordem e estilos
-  originais salvos são restaurados.
-- A configuração é mantida em vidro.ini para compatibilidade entre versões.
+- Há no máximo duas tentativas por geometria.
+- Se o Studio estiver minimizado ou fora da área visível, o mod aguarda.
+- Creator Store, Explorer/Properties e Output são elevados acima do viewport.
+  O dock inferior, incluindo Output e Import Queue, não deve ficar encoberto.
+- Ao fechar o Studio ou remover o mod, estilos, posições, tamanhos e ordem
+  originais são restaurados.
+
+DESEMPENHO
+O NiceStudio não limita a CPU do Roblox Studio. O monitor continua ativo apenas
+para manter os mods externos sincronizados; a prioridade do Studio permanece
+Normal.

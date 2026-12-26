@@ -59,7 +59,7 @@ namespace StudioChroma
         private const string LayoutZMarker = "NiceStudio.VisualVidro.ZOrder";
         private const string BlurMarker = "NiceStudio.VisualVidro.Blur";
 
-        private const int DefaultOpacityPercent = 38;
+        private const int DefaultOpacityPercent = 60;
         private const int MinOpacityPercent = 30;
         private const int MaxOpacityPercent = 100;
 
@@ -546,50 +546,19 @@ namespace StudioChroma
 
         private static List<IntPtr> GetGlassPanels(LayoutInfo layout)
         {
+            // A opacidade alfa aplicada ao dock pai já é herdada pela composição
+            // dos seus filhos. Não aplique alfa novamente nos subpainéis Qt:
+            // isso multiplicaria a transparência e apagaria textos/controles.
             List<IntPtr> panels = new List<IntPtr>();
-            AddPanelGlassSurfaces(panels, layout.LeftPanel);
-            AddPanelGlassSurfaces(panels, layout.RightPanel);
-            AddPanelGlassSurfaces(panels, layout.BottomPanel);
+            if (layout.LeftPanel != IntPtr.Zero && IsWindow(layout.LeftPanel) && IsWindowVisible(layout.LeftPanel))
+                panels.Add(layout.LeftPanel);
+            if (layout.RightPanel != IntPtr.Zero && IsWindow(layout.RightPanel) &&
+                IsWindowVisible(layout.RightPanel) && !panels.Contains(layout.RightPanel))
+                panels.Add(layout.RightPanel);
+            if (layout.BottomPanel != IntPtr.Zero && IsWindow(layout.BottomPanel) &&
+                IsWindowVisible(layout.BottomPanel) && !panels.Contains(layout.BottomPanel))
+                panels.Add(layout.BottomPanel);
             return panels;
-        }
-
-        private static void AddPanelGlassSurfaces(List<IntPtr> panels, IntPtr panel)
-        {
-            if (panel == IntPtr.Zero || !IsWindow(panel) || !IsWindowVisible(panel)) return;
-            if (!panels.Contains(panel)) panels.Add(panel);
-
-            // O fundo de alguns docks (principalmente Explorer/Properties) e composto
-            // por varias janelas Qt encaixadas. Aplicar o material apenas ao contorno
-            // externo deixa essas superficies internas pretas e esconde o cenario.
-            // Inclua somente superfícies Qt grandes, que representam fundos de painel;
-            // botoes, linhas, textos e controles pequenos continuam intactos.
-            RECT root;
-            if (!GetWindowRect(panel, out root)) return;
-            int rootWidth = root.Right - root.Left;
-            int rootHeight = root.Bottom - root.Top;
-            long rootArea = (long)rootWidth * rootHeight;
-            if (rootWidth < 150 || rootHeight < 100 || rootArea <= 0) return;
-
-            int minWidth = Math.Max(120, rootWidth * 80 / 100);
-            int minHeight = Math.Max(48, rootHeight * 28 / 100);
-            EnumChildWindows(panel, delegate(IntPtr child, IntPtr lParam)
-            {
-                if (!IsWindow(child) || !IsWindowVisible(child)) return true;
-
-                StringBuilder className = new StringBuilder(128);
-                GetClassName(child, className, className.Capacity);
-                if (!className.ToString().StartsWith("Qt", StringComparison.Ordinal)) return true;
-
-                RECT rect;
-                if (!GetWindowRect(child, out rect)) return true;
-                int width = rect.Right - rect.Left;
-                int height = rect.Bottom - rect.Top;
-                long area = (long)width * height;
-                if (width < minWidth || height < minHeight || area < rootArea * 24 / 100) return true;
-
-                if (!panels.Contains(child)) panels.Add(child);
-                return true;
-            }, IntPtr.Zero);
         }
 
         private static bool IsLayoutOnScreen(LayoutInfo layout)
@@ -742,6 +711,11 @@ namespace StudioChroma
             SaveLayoutWindow(layout.Center, true);
             for (int i = 0; i < path.Count; i++) SaveLayoutWindow(path[i], false);
             SaveLayoutWindow(layout.Toolbar, false);
+            // Guarda também a ordem original dos três docks principais antes de
+            // trazê-los à frente do viewport expandido.
+            SaveLayoutWindow(layout.LeftPanel, true);
+            SaveLayoutWindow(layout.RightPanel, true);
+            SaveLayoutWindow(layout.BottomPanel, true);
 
             SendMessage(layout.Body, WM_SETREDRAW, IntPtr.Zero, IntPtr.Zero);
             bool ok = true;
@@ -774,6 +748,19 @@ namespace StudioChroma
                 int viewHeight = b.Bottom - viewTop - 3;
                 for (int i = viewportHostIndex + 1; i < path.Count; i++)
                     ok &= MoveAbsolute(path[i], b.Left + 3, viewTop, b.Width - 6, viewHeight);
+
+                // O viewport ocupa a área toda por trás dos docks. Recoloque
+                // explicitamente os painéis na frente para não encobrir o dock
+                // inferior (Output/Saída) quando o centro é expandido.
+                if (layout.LeftPanel != IntPtr.Zero && IsWindow(layout.LeftPanel))
+                    SetWindowPos(layout.LeftPanel, IntPtr.Zero, 0, 0, 0, 0,
+                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+                if (layout.RightPanel != IntPtr.Zero && IsWindow(layout.RightPanel))
+                    SetWindowPos(layout.RightPanel, IntPtr.Zero, 0, 0, 0, 0,
+                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+                if (layout.BottomPanel != IntPtr.Zero && IsWindow(layout.BottomPanel) && IsWindowVisible(layout.BottomPanel))
+                    SetWindowPos(layout.BottomPanel, IntPtr.Zero, 0, 0, 0, 0,
+                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
             }
             finally
             {
@@ -791,28 +778,51 @@ namespace StudioChroma
                 if (hwnd == IntPtr.Zero || !IsWindow(hwnd) || !IsWindowVisible(hwnd)) return true;
                 SavePanelStyle(hwnd);
 
-                // Aplique o material translúcido somente ao fundo DWM do painel.
-                // Não use WS_EX_LAYERED/LWA_ALPHA: esses estilos reduzem também a
-                // opacidade dos textos, ícones e controles que ficam em primeiro plano.
                 IntPtr previousBlur = GetProp(hwnd, BlurMarker);
                 int desiredBlur = blur ? 2 : 1;
                 IntPtr previousAlpha = GetProp(hwnd, PanelGlassAlpha);
                 if (previousBlur == IntPtr.Zero || previousBlur.ToInt32() != desiredBlur ||
                     previousAlpha == IntPtr.Zero || previousAlpha.ToInt32() != alpha)
                 {
-                    ApplyPanelBlur(hwnd, alpha, blur);
+                    // AccentPolicy sozinho não torna estes docks Qt translúcidos em
+                    // todas as versões do Windows. Use a composição alfa real do HWND.
+                    // O efeito é aplicado uma vez ao dock raiz, não aos seus filhos.
+                    int style = GetWindowLong(hwnd, GWL_EXSTYLE);
+                    if ((style & WS_EX_LAYERED) == 0)
+                    {
+                        SetWindowLong(hwnd, GWL_EXSTYLE, style | WS_EX_LAYERED);
+                        SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0,
+                            SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE |
+                            SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+                    }
+
+                    bool alphaApplied = SetLayeredWindowAttributes(hwnd, 0, alpha, LWA_ALPHA);
+                    bool accentApplied = !blur || ApplyPanelBlur(hwnd, alpha, true);
+                    if (!alphaApplied)
+                    {
+                        ModRuntime.Log("Visual Vidro: o Windows recusou a opacidade alfa do painel (erro " +
+                            Marshal.GetLastWin32Error() + "). AccentPolicy=" + accentApplied + ".");
+                        return false;
+                    }
+
                     SetProp(hwnd, BlurMarker, new IntPtr(desiredBlur));
                     SetProp(hwnd, PanelGlassAlpha, new IntPtr(alpha));
                 }
                 return true;
             }
-            catch { return false; }
+            catch (Exception ex)
+            {
+                ModRuntime.Log("Visual Vidro: falha ao aplicar vidro no painel: " + ex.Message);
+                return false;
+            }
         }
 
-        private static void ApplyPanelBlur(IntPtr hwnd, byte alpha, bool blur)
+        private static bool ApplyPanelBlur(IntPtr hwnd, byte alpha, bool blur)
         {
             ACCENT_POLICY policy = new ACCENT_POLICY();
-            policy.AccentState = blur ? ACCENT_ENABLE_ACRYLICBLURBEHIND : ACCENT_ENABLE_TRANSPARENTGRADIENT;
+            // Sem desfoque, remova o Accent visual e deixe a opacidade real
+            // ser controlada exclusivamente por WS_EX_LAYERED/LWA_ALPHA.
+            policy.AccentState = blur ? ACCENT_ENABLE_ACRYLICBLURBEHIND : ACCENT_DISABLED;
             policy.AccentFlags = 2;
             policy.GradientColor = unchecked((int)(((uint)alpha << 24) | 0x00212731));
             IntPtr memory = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(ACCENT_POLICY)));
@@ -823,9 +833,9 @@ namespace StudioChroma
                 data.Attribute = WCA_ACCENT_POLICY;
                 data.Data = memory;
                 data.SizeOfData = Marshal.SizeOf(typeof(ACCENT_POLICY));
-                SetWindowCompositionAttribute(hwnd, ref data);
+                return SetWindowCompositionAttribute(hwnd, ref data);
             }
-            catch { }
+            catch { return false; }
             finally { Marshal.FreeHGlobal(memory); }
         }
 

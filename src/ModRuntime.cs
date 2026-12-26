@@ -906,8 +906,7 @@ namespace StudioChroma
         public static void EnsureWatcherRunning()
         {
             UpdateAutoStart();
-            // O monitor também aplica o limite de CPU de 20% ao Roblox Studio, por isso fica
-            // sempre ativo (não depende de haver mods instalados).
+            // O monitor mantém os mods externos sincronizados e ativos enquanto o Studio estiver aberto.
             try
             {
                 using (Mutex existing = Mutex.OpenExisting(@"Local\NiceStudio.ModWatcher"))
@@ -938,7 +937,7 @@ namespace StudioChroma
                 using (RegistryKey key = Registry.CurrentUser.CreateSubKey(RunKey))
                 {
                     if (key == null) return;
-                    // Mantém o monitor (mods + limite de CPU do Studio) na inicialização do Windows.
+                    // Mantém o monitor de mods na inicialização do Windows.
                     string command = "\"" + Application.ExecutablePath + "\" --mods-watch";
                     key.SetValue(RunValue, command, RegistryValueKind.String);
                 }
@@ -1157,10 +1156,6 @@ namespace StudioChroma
                 bool gif = IsInstalled("Gif");
                 bool oneko = IsInstalled("Oneko");
                 bool glass = IsInstalled("Glass");
-
-                // Limite de 20% de CPU para o Roblox Studio, mesmo sem mods instalados.
-                // O monitor permanece ativo enquanto o Windows estiver ligado.
-                CpuCap.EnforceOnStudioProcesses();
 
                 Process[] studios;
                 try { studios = Process.GetProcessesByName("RobloxStudioBeta"); }
