@@ -1444,10 +1444,8 @@ namespace StudioChroma
                         ModRuntime.InstallGlass(Path.Combine(mod.Folder, mod.AssetFile));
                         RefreshModsList();
                         Info("Mod instalado: " + mod.Name +
-                            "\n\nO viewport 3D nativo é ampliado por baixo dos painéis translúcidos. A transparência afeta somente os painéis laterais e inferiores; o viewport central e a interface normal do jogador permanecem sem opacidade global." +
-                            (StudioLocator.IsRunning()
-                                ? "\n\nO efeito foi aplicado ao Studio que já está aberto."
-                                : "\n\nO efeito será aplicado automaticamente na próxima vez que o Roblox Studio abrir.") +
+                            "\n\nA transparência será inicializada somente quando o Roblox Studio for aberto novamente. Se ele já estiver aberto, feche todas as janelas e inicie-o de novo para ativar o Visual Vidro." +
+                            "\n\nO layout ficará transparente e revelará o conteúdo atrás dos painéis, sem redimensionar o viewport 3D." +
                             "\n\nClique em Configurar Mod para ajustar a opacidade e o desfoque dentro do NiceStudio.");
                     }
                     else

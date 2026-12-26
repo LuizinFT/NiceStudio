@@ -5,6 +5,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Linq;
 using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
@@ -839,6 +840,33 @@ namespace StudioChroma
             Log("Oneko instalado: 32 sprites originais copiados para " + imagesTarget + ".");
         }
 
+        private static string GetGlassDeferredPidsPath()
+        {
+            return Path.Combine(GetRuntimeDirectory("Glass"), "defer-until-next-studio-session.txt");
+        }
+
+        private static HashSet<int> ReadGlassDeferredPids()
+        {
+            HashSet<int> pids = new HashSet<int>();
+            string path = GetGlassDeferredPidsPath();
+            try
+            {
+                if (!File.Exists(path)) return pids;
+                foreach (string line in File.ReadAllLines(path))
+                {
+                    int pid;
+                    if (int.TryParse((line ?? "").Trim(), out pid) && pid > 0 && IsStudioProcessRunning(pid)) pids.Add(pid);
+                }
+                File.WriteAllLines(path, pids.Select(delegate(int pid) { return pid.ToString(CultureInfo.InvariantCulture); }).ToArray(), new UTF8Encoding(false));
+            }
+            catch { }
+            return pids;
+        }
+
+        private static bool IsGlassDeferredForStudio(int studioPid)
+        {
+            return ReadGlassDeferredPids().Contains(studioPid);
+        }
         public static void InstallGlass(string configSource)
         {
             if (string.IsNullOrWhiteSpace(configSource) || !File.Exists(configSource))
@@ -853,10 +881,21 @@ namespace StudioChroma
                 "NiceStudio Visual Vidro; native viewport expansion and panel glass\r\n",
                 new UTF8Encoding(false));
 
-            // O monitor inicia exatamente um auxiliar por janela do Studio no próximo ciclo.
-            // Evita iniciar aqui um segundo processo que concorreria com EnsureHost no watcher.
+            // A instalacao durante uma sessao aberta so ativa o mod na proxima abertura.
+            List<int> activeStudioPids = new List<int>();
+            try
+            {
+                foreach (Process studio in Process.GetProcessesByName("RobloxStudioBeta"))
+                {
+                    try { studio.Refresh(); if (!studio.HasExited) activeStudioPids.Add(studio.Id); }
+                    catch { }
+                    finally { studio.Dispose(); }
+                }
+            }
+            catch { }
+            File.WriteAllLines(GetGlassDeferredPidsPath(), activeStudioPids.Select(delegate(int pid) { return pid.ToString(CultureInfo.InvariantCulture); }).ToArray(), new UTF8Encoding(false));
             EnsureWatcherRunning();
-            Log("Visual Vidro instalado: viewport 3D nativo ampliado e paineis translucidos.");
+            Log("Visual Vidro instalado; inicializacao adiada ate a proxima abertura do Roblox Studio.");
 
         }
 
@@ -1194,7 +1233,7 @@ namespace StudioChroma
                         if (oneko)
                             EnsureHost("Oneko:" + pid, "Oneko", pid,
                                 Path.Combine(GetRuntimeDirectory("Oneko"), "images"), GetMarkerPath("Oneko"));
-                        if (glass)
+                        if (glass && !IsGlassDeferredForStudio(pid))
                             EnsureHost("Glass:" + pid, "Glass", pid,
                                 GetGlassConfigPath(), GetMarkerPath("Glass"));
                     }
