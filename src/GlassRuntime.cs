@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -203,12 +203,8 @@ namespace StudioChroma
             DateTime lastLayoutApply = DateTime.MinValue;
             DateTime configWriteUtc = DateTime.MinValue;
             Rectangle lastAttemptBodyRect = Rectangle.Empty;
-            string lastAttemptLayoutSignature = "";
-            int layoutApplyAttempts = 0;
             GlassConfig config = new GlassConfig();
             bool configLoaded = false;
-            bool loggedApply = false;
-            bool loggedLayoutFailure = false;
             bool loggedTransparencyFailure = false;
 
             try
@@ -241,6 +237,9 @@ namespace StudioChroma
                     if (window != appliedWindow)
                     {
                         if (appliedWindow != IntPtr.Zero && IsWindow(appliedWindow)) RestoreSavedWindows(appliedWindow);
+                        // Restore geometry saved by an earlier Visual Vidro build, if any.
+                        // This is a one-time recovery; this build never changes viewport geometry.
+                        RestoreSavedWindows(window);
                         appliedWindow = window;
                         trackedViewport = IntPtr.Zero;
                         nextSearch = DateTime.MinValue;
@@ -248,10 +247,6 @@ namespace StudioChroma
                         mismatchSince = DateTime.MinValue;
                         lastLayoutApply = DateTime.MinValue;
                         lastAttemptBodyRect = Rectangle.Empty;
-                        lastAttemptLayoutSignature = "";
-                        layoutApplyAttempts = 0;
-                        loggedApply = false;
-                        loggedLayoutFailure = false;
                         loggedTransparencyFailure = false;
                     }
 
@@ -288,64 +283,8 @@ namespace StudioChroma
                                 Thread.Sleep(80);
                                 continue;
                             }
-
-                            string layoutSignature = GetLayoutSignature(layout);
-                            bool geometryChanged = !layout.BodyRect.Equals(lastAttemptBodyRect) ||
-                                !string.Equals(layoutSignature, lastAttemptLayoutSignature, StringComparison.Ordinal);
-                            if (geometryChanged)
-                            {
-                                lastAttemptBodyRect = layout.BodyRect;
-                                lastAttemptLayoutSignature = layoutSignature;
-                                mismatchSince = now;
-                                layoutApplyAttempts = 0;
-                                loggedApply = false;
-                                loggedLayoutFailure = false;
-                            }
-
-                            bool mismatch = NeedsExpandedLayout(layout);
-                            if (!mismatch)
-                            {
-                                mismatchSince = DateTime.MinValue;
-                                layoutApplyAttempts = 0;
-                                loggedApply = true;
-                            }
-                            else
-                            {
-                                if (mismatchSince == DateTime.MinValue) mismatchSince = now;
-                                bool stable = (now - mismatchSince).TotalMilliseconds >= (layoutApplyAttempts == 0 ? 0 : 420);
-                                bool cooled = lastLayoutApply == DateTime.MinValue ||
-                                    (now - lastLayoutApply).TotalMilliseconds >= 1200;
-                                if (stable && cooled && layoutApplyAttempts < 2)
-                                {
-                                    layoutApplyAttempts++;
-                                    lastLayoutApply = now;
-                                    if (ApplyExpandedLayout(layout))
-                                    {
-                                        bool verified = !NeedsExpandedLayout(layout);
-                                        loggedApply = verified;
-                                        loggedLayoutFailure = false;
-                                        ModRuntime.Log((verified
-                                            ? "Visual Vidro: viewport 3D expandido e verificado atras dos paineis; "
-                                            : "Visual Vidro: viewport 3D expandido, mas a geometria ainda diverge; ") +
-                                            "opacidade " + config.OpacityPercent + "%; desfoque " +
-                                            (config.Blur ? "ativado" : "desativado") + ". " + DescribeLayoutGeometry(layout));
-                                    }
-                                    else if (!loggedLayoutFailure)
-                                    {
-                                        loggedLayoutFailure = true;
-                                        ModRuntime.Log("Visual Vidro: nao foi possivel expandir o viewport; verifique a hierarquia atual do Studio. " +
-                                            DescribeLayoutGeometry(layout));
-                                    }
-                                    mismatchSince = DateTime.MinValue;
-                                }
-                                else if (layoutApplyAttempts >= 2 && !loggedLayoutFailure)
-                                {
-                                    loggedLayoutFailure = true;
-                                    ModRuntime.Log("Visual Vidro: limite de duas tentativas para esta geometria; evitando redimensionamentos repetidos. " +
-                                        DescribeLayoutGeometry(layout));
-                                }
-                            }
-
+                            // Layout-only mode: never resize, move, or expand the 3D viewport.
+                            // Keep the Studio world viewer at its native compact geometry.
                             List<IntPtr> panels = GetGlassPanels(layout);
                             bool panelFailure = false;
                             byte alpha = (byte)Math.Max(1, Math.Min(255,
@@ -546,9 +485,9 @@ namespace StudioChroma
 
         private static List<IntPtr> GetGlassPanels(LayoutInfo layout)
         {
-            // A opacidade alfa aplicada ao dock pai já é herdada pela composição
-            // dos seus filhos. Não aplique alfa novamente nos subpainéis Qt:
-            // isso multiplicaria a transparência e apagaria textos/controles.
+            // A opacidade alfa aplicada ao dock pai jÃ¡ Ã© herdada pela composiÃ§Ã£o
+            // dos seus filhos. NÃ£o aplique alfa novamente nos subpainÃ©is Qt:
+            // isso multiplicaria a transparÃªncia e apagaria textos/controles.
             List<IntPtr> panels = new List<IntPtr>();
             if (layout.LeftPanel != IntPtr.Zero && IsWindow(layout.LeftPanel) && IsWindowVisible(layout.LeftPanel))
                 panels.Add(layout.LeftPanel);
@@ -711,8 +650,8 @@ namespace StudioChroma
             SaveLayoutWindow(layout.Center, true);
             for (int i = 0; i < path.Count; i++) SaveLayoutWindow(path[i], false);
             SaveLayoutWindow(layout.Toolbar, false);
-            // Guarda também a ordem original dos três docks principais antes de
-            // trazê-los à frente do viewport expandido.
+            // Guarda tambÃ©m a ordem original dos trÃªs docks principais antes de
+            // trazÃª-los Ã  frente do viewport expandido.
             SaveLayoutWindow(layout.LeftPanel, true);
             SaveLayoutWindow(layout.RightPanel, true);
             SaveLayoutWindow(layout.BottomPanel, true);
@@ -749,9 +688,9 @@ namespace StudioChroma
                 for (int i = viewportHostIndex + 1; i < path.Count; i++)
                     ok &= MoveAbsolute(path[i], b.Left + 3, viewTop, b.Width - 6, viewHeight);
 
-                // O viewport ocupa a área toda por trás dos docks. Recoloque
-                // explicitamente os painéis na frente para não encobrir o dock
-                // inferior (Output/Saída) quando o centro é expandido.
+                // O viewport ocupa a Ã¡rea toda por trÃ¡s dos docks. Recoloque
+                // explicitamente os painÃ©is na frente para nÃ£o encobrir o dock
+                // inferior (Output/SaÃ­da) quando o centro Ã© expandido.
                 if (layout.LeftPanel != IntPtr.Zero && IsWindow(layout.LeftPanel))
                     SetWindowPos(layout.LeftPanel, IntPtr.Zero, 0, 0, 0, 0,
                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
@@ -784,9 +723,9 @@ namespace StudioChroma
                 if (previousBlur == IntPtr.Zero || previousBlur.ToInt32() != desiredBlur ||
                     previousAlpha == IntPtr.Zero || previousAlpha.ToInt32() != alpha)
                 {
-                    // AccentPolicy sozinho não torna estes docks Qt translúcidos em
-                    // todas as versões do Windows. Use a composição alfa real do HWND.
-                    // O efeito é aplicado uma vez ao dock raiz, não aos seus filhos.
+                    // AccentPolicy sozinho nÃ£o torna estes docks Qt translÃºcidos em
+                    // todas as versÃµes do Windows. Use a composiÃ§Ã£o alfa real do HWND.
+                    // O efeito Ã© aplicado uma vez ao dock raiz, nÃ£o aos seus filhos.
                     int style = GetWindowLong(hwnd, GWL_EXSTYLE);
                     if ((style & WS_EX_LAYERED) == 0)
                     {
@@ -941,7 +880,7 @@ namespace StudioChroma
                     if (window == IntPtr.Zero) continue;
 
                     // Aguarda o auxiliar concluir o seu ciclo final. Isso evita que ele
-                    // reaplique o vidro enquanto o NiceStudio restaura os painéis.
+                    // reaplique o vidro enquanto o NiceStudio restaura os painÃ©is.
                     using (Mutex sync = new Mutex(false, @"Local\NiceStudio.VisualVidro." + studio.Id.ToString(CultureInfo.InvariantCulture)))
                     {
                         bool owns = false;
@@ -961,3 +900,6 @@ namespace StudioChroma
         }
     }
 }
+
+
+
