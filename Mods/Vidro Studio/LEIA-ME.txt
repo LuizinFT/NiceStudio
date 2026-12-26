@@ -1,20 +1,25 @@
-VISUAL VIDRO — TRANSPARÊNCIA DO LAYOUT
+VISUAL VIDRO — TRANSPARÊNCIA DO LAYOUT DO ROBLOX STUDIO
 
-O mod aplica transparência DWM às superfícies dos docks à direita e na parte
-inferior do Roblox Studio, permitindo enxergar o mapa 3D atrás do fundo escuro.
-A transparência é aplicada ao fundo dos painéis, sem aplicar alfa global à janela.
+O mod deixa o mapa 3D visível por trás das superfícies escuras do layout.
 
-- Explorer/Workspace e Properties permanecem como painéis separados conforme o
-  arranjo nativo do Roblox Studio; o mod não move, redimensiona ou agrupa docks.
+O QUE RECEBE TRANSPARÊNCIA
+- Superfície central do editor/viewport.
+- Docks do lado direito (Explorer/Workspace e Properties).
+- Dock inferior (Output).
+
+O QUE PERMANECE INALTERADO
 - Toolbox / Creator Store à esquerda permanece opaca.
-- Editor de scripts, abas e barras de ferramentas permanecem opacos.
-- O viewport 3D não é movido, redimensionado nem expandido pelo mod.
-- Ao minimizar o Studio, o efeito é removido; ao restaurar, é aplicado novamente.
-- Instalação durante uma sessão ativa só inicia na próxima abertura do Studio.
+- O mod não reparenta nem agrupa os docks; preserva a estrutura de docking do Roblox Studio.
+- Abas e controles pequenos não recebem alfa individual.
 
 CONFIGURAÇÃO
-Opacidade=35 significa 35% de opacidade (65% de transparência). Aumente o valor
-para deixar o painel mais sólido. Desfoque=0 mantém o mapa nítido; Desfoque=1 usa
-vidro fosco do Windows.
+Opacidade=55 define 55% de opacidade na superfície central; os wrappers dos docks
+recebem alfa em cadeia para revelar o mapa sem alterar os controles pequenos.
+Desfoque=0 mantém o mapa nítido; Desfoque=1 tenta aplicar vidro fosco.
+
+MINIMIZAÇÃO E INICIALIZAÇÃO
+Ao minimizar o Roblox Studio, o mod restaura os estilos de transparência para que o
+conteúdo do editor não permaneça como uma superfície flutuante. Instale/atualize o
+mod com o Studio fechado e abra o Roblox Studio novamente para iniciar o efeito.
 
 Para remover, use Remover Mod no NiceStudio.

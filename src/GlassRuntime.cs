@@ -94,6 +94,7 @@ namespace StudioChroma
         [DllImport("user32.dll")] private static extern IntPtr GetParent(IntPtr hwnd);
         [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hwnd, int command);
         [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+        [DllImport("user32.dll")] private static extern bool GetClientRect(IntPtr hwnd, out RECT rect);
         [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
         [DllImport("user32.dll")] private static extern bool ScreenToClient(IntPtr hwnd, ref POINT point);
         [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr parent, EnumChildProc callback, IntPtr lParam);
@@ -206,6 +207,10 @@ namespace StudioChroma
             GlassConfig config = new GlassConfig();
             bool configLoaded = false;
             bool loggedTransparencyFailure = false;
+            bool glassApplied = false;
+            bool underlayApplied = false;
+            bool loggedNoWindow = false;
+            bool loggedNoLayout = false;
 
             try
             {
@@ -230,6 +235,15 @@ namespace StudioChroma
                     IntPtr window = ModRuntime.FindStudioMainWindow(studioPid);
                     if (window == IntPtr.Zero || !IsWindow(window))
                     {
+                        if (!loggedNoWindow) { loggedNoWindow = true; ModRuntime.Log("Visual Vidro: janela do Studio indisponivel/minimizada; aguardando restauracao."); }
+                        // FindStudioMainWindow ignora janelas minimizadas. Restaure o
+                        // alpha usando o ultimo HWND conhecido antes de aguardar o restore.
+                        if (glassApplied && appliedWindow != IntPtr.Zero && IsWindow(appliedWindow))
+                        {
+                            RestoreSavedWindows(appliedWindow);
+                            glassApplied = false;
+                            ModRuntime.Log("Visual Vidro: transparencia removida durante minimizacao do Studio.");
+                        }
                         Thread.Sleep(120);
                         continue;
                     }
@@ -252,6 +266,11 @@ namespace StudioChroma
 
                     if (!IsWindowVisible(window) || IsIconic(window))
                     {
+                        if (glassApplied)
+                        {
+                            RestoreSavedWindows(window);
+                            glassApplied = false;
+                        }
                         Thread.Sleep(120);
                         continue;
                     }
@@ -280,18 +299,30 @@ namespace StudioChroma
                             // a janela voltar para a area visivel do monitor.
                             if (!IsLayoutOnScreen(layout))
                             {
+                                // Nao altere a geometria de docks quando o Studio ainda
+                                // estiver recompondo a janela apos minimizar/restaurar.
                                 Thread.Sleep(80);
                                 continue;
                             }
-                            // Layout-only mode: never resize, move, or expand the 3D viewport.
-                            // Keep the Studio world viewer at its native compact geometry.
+                            // Expande o viewport por tras do layout sem tocar nos docks laterais.
+                            if (!underlayApplied || NeedsExpandedLayout(layout))
+                            {
+                                if (ApplyViewportUnderlayLayout(layout))
+                                {
+                                    underlayApplied = true;
+                                    ModRuntime.Log("Visual Vidro: viewport expandido por tras do layout; docks preservados.");
+                                }
+                            }
                             List<IntPtr> panels = GetGlassPanels(layout);
                             bool panelFailure = false;
                             byte alpha = (byte)Math.Max(1, Math.Min(255,
                                 (int)Math.Round(config.OpacityPercent * 255.0 / 100.0, MidpointRounding.AwayFromZero)));
                             foreach (IntPtr panel in panels)
                             {
-                                if (!ApplyPanelGlass(panel, alpha, config.Blur)) panelFailure = true;
+                                byte panelAlpha = (ContainsWindow(layout.RightPanel, panel) || panel == layout.RightPanel ||
+                                    ContainsWindow(layout.BottomPanel, panel) || panel == layout.BottomPanel)
+                                    ? (byte)165 : alpha;
+                                if (!ApplyPanelGlass(panel, panelAlpha, config.Blur)) panelFailure = true;
                             }
 
                             if (panelFailure && !loggedTransparencyFailure)
@@ -299,10 +330,25 @@ namespace StudioChroma
                                 loggedTransparencyFailure = true;
                                 ModRuntime.Log("Visual Vidro: um dos paineis nao aceitou o efeito de transparencia.");
                             }
-                            if (!panelFailure) loggedTransparencyFailure = false;
+                            if (!panelFailure)
+                            {
+                                loggedTransparencyFailure = false;
+                                glassApplied = panels.Count > 0;
+                                if (panels.Count > 0 && lastLayoutApply == DateTime.MinValue)
+                                {
+                                    lastLayoutApply = now;
+                                    ModRuntime.Log("Visual Vidro: alpha aplicado nas superficies centrais/direita/inferior: " +
+                                        string.Join(",", panels.ConvertAll(delegate(IntPtr h) { return "0x" + h.ToInt64().ToString("X"); }).ToArray()) +
+                                        "; Toolbox excluida; opacidade=" + config.OpacityPercent + "%.");
+                                }
+                            }
+                        }
+                        else if (!loggedNoLayout)
+                        {
+                            loggedNoLayout = true;
+                            ModRuntime.Log("Visual Vidro: estrutura Qt nao localizada para viewport 0x" + trackedViewport.ToInt64().ToString("X") + ".");
                         }
                     }
-
                     Thread.Sleep(24);
                 }
             }
@@ -313,34 +359,39 @@ namespace StudioChroma
             }
         }
 
-        private static IntPtr FindStudioViewport(IntPtr studioWindow)
+        private static IntPtr LargestVisibleChildByArea(IntPtr parent)
         {
             IntPtr best = IntPtr.Zero;
-            long bestArea = 0;
-            EnumChildWindows(studioWindow, delegate(IntPtr hwnd, IntPtr lParam)
+            long bestArea = -1;
+            if (parent == IntPtr.Zero || !IsWindow(parent)) return best;
+            for (IntPtr child = GetWindow(parent, GW_CHILD); child != IntPtr.Zero; child = GetWindow(child, GW_HWNDNEXT))
             {
-                if (!IsWindowVisible(hwnd)) return true;
-                StringBuilder className = new StringBuilder(128);
-                GetClassName(hwnd, className, className.Capacity);
-                if (!className.ToString().StartsWith("Qt", StringComparison.Ordinal)) return true;
-                bool hasVisibleChild = false;
-                EnumChildWindows(hwnd, delegate(IntPtr child, IntPtr childParam)
-                {
-                    if (IsWindowVisible(child)) { hasVisibleChild = true; return false; }
-                    return true;
-                }, IntPtr.Zero);
-                if (hasVisibleChild) return true;
+                if (!IsWindowVisible(child)) continue;
                 RECT rect;
-                if (!GetWindowRect(hwnd, out rect)) return true;
-                int width = rect.Right - rect.Left, height = rect.Bottom - rect.Top;
-                if (width < 160 || height < 120) return true;
-                long area = (long)width * height;
-                if (area > bestArea) { bestArea = area; best = hwnd; }
-                return true;
-            }, IntPtr.Zero);
+                if (!GetWindowRect(child, out rect)) continue;
+                long area = (long)(rect.Right - rect.Left) * (rect.Bottom - rect.Top);
+                if (area > bestArea) { bestArea = area; best = child; }
+            }
             return best;
         }
 
+        private static IntPtr FindCentralSurfaceFallback(IntPtr main)
+        {
+            // Quando a aba 3D esta oculta, nao existe uma folha visivel para detectar.
+            // Encontra o dock central pela maior cadeia de janelas e mantém o vidro ativo.
+            IntPtr first = LargestVisibleChildByArea(main);
+            IntPtr second = LargestVisibleChildByArea(first);
+            IntPtr body = LargestVisibleChildByArea(second);
+            IntPtr dockHost = LargestVisibleChildByArea(body);
+            return LargestVisibleChildByArea(dockHost);
+        }
+        private static IntPtr FindStudioViewport(IntPtr studioWindow)
+        {
+            // Use sempre o container central: a aba de script pode ocultar a folha 3D,
+            // e a maior folha visivel pode pertencer a Toolbox. O container central
+            // permanece estavel e permite que o viewport fique por tras do layout.
+            return FindCentralSurfaceFallback(studioWindow);
+        }
         private static bool TryLocateLayout(IntPtr main, IntPtr viewport, out LayoutInfo layout)
         {
             layout = null;
@@ -361,19 +412,16 @@ namespace StudioChroma
             if (bodyBounds.Width < 500 || bodyBounds.Height < 300) return false;
 
             List<IntPtr> path = BuildPath(center, viewport);
-            if (path == null || path.Count < 8) return false;
+            // Hierarquia Qt mais curta nas versoes recentes do Roblox Studio.
+            // A transparencia nao precisa da cadeia profunda do antigo resize.
+            if (path == null) return false;
 
             LayoutInfo info = new LayoutInfo();
             info.Viewport = viewport; info.Body = body; info.DockHost = dockHost; info.Center = center;
             info.CenterPath = path; info.BodyRect = bodyBounds;
-            IntPtr viewportHost = path[path.Count - 4];
-            IntPtr toolbarParent = GetParent(viewportHost);
-            info.Toolbar = FindToolbar(toolbarParent, viewportHost, out info.ToolbarHeight);
-            RECT tabRect;
-            if (GetWindowRect(path[2], out tabRect))
-                info.TabsHeight = Math.Max(18, Math.Min(48, tabRect.Top - bodyBounds.Top));
-            else info.TabsHeight = 26;
-            if (info.ToolbarHeight < 20 || info.ToolbarHeight > 80) info.ToolbarHeight = 40;
+            info.Toolbar = IntPtr.Zero;
+            info.ToolbarHeight = 0;
+            info.TabsHeight = 0;
 
             FindDockPanels(dockHost, center, body, out info.LeftPanel, out info.RightPanel, out info.BottomPanel);
             layout = info;
@@ -454,6 +502,7 @@ namespace StudioChroma
             if (!GetWindowRect(body, out br)) return;
             int bodyWidth = br.Right - br.Left, bodyHeight = br.Bottom - br.Top;
             int leftEdge = br.Left, rightEdge = br.Right;
+            List<IntPtr> sidePanels = new List<IntPtr>();
             for (IntPtr child = GetWindow(dockHost, GW_CHILD); child != IntPtr.Zero; child = GetWindow(child, GW_HWNDNEXT))
             {
                 if (child == center || !IsWindowVisible(child)) continue;
@@ -461,10 +510,16 @@ namespace StudioChroma
                 if (!GetWindowRect(child, out r)) continue;
                 int w = r.Right - r.Left, h = r.Bottom - r.Top;
                 if (w < 150 || h < bodyHeight / 2 || w > bodyWidth / 2) continue;
+                sidePanels.Add(child);
                 if (r.Left <= br.Left + 20 && r.Right > leftEdge) { left = child; leftEdge = r.Right; }
                 if (r.Right >= br.Right - 20 && r.Left < rightEdge) { right = child; rightEdge = r.Left; }
             }
-            for (IntPtr child = GetWindow(body, GW_CHILD); child != IntPtr.Zero; child = GetWindow(child, GW_HWNDNEXT))
+            if ((left == IntPtr.Zero || right == IntPtr.Zero) && sidePanels.Count >= 2)
+            {
+                sidePanels.Sort(delegate(IntPtr a, IntPtr b) { return WidthOf(a).CompareTo(WidthOf(b)); });
+                if (left == IntPtr.Zero) left = sidePanels[0];
+                if (right == IntPtr.Zero) right = sidePanels[sidePanels.Count - 1];
+            }            for (IntPtr child = GetWindow(body, GW_CHILD); child != IntPtr.Zero; child = GetWindow(child, GW_HWNDNEXT))
             {
                 if (child == dockHost || !IsWindowVisible(child)) continue;
                 RECT r;
@@ -477,6 +532,11 @@ namespace StudioChroma
             }
         }
 
+        private static int WidthOf(IntPtr hwnd)
+        {
+            RECT r;
+            return GetWindowRect(hwnd, out r) ? r.Right - r.Left : 0;
+        }
         private static int HeightOf(IntPtr hwnd)
         {
             RECT r;
@@ -507,22 +567,43 @@ namespace StudioChroma
             return best;
         }
 
+        private static void AddGlassSurface(List<IntPtr> panels, IntPtr root)
+        {
+            if (root == IntPtr.Zero || !IsWindow(root) || !IsWindowVisible(root)) return;
+            IntPtr surface = FindDeepestPanelSurface(root);
+            if (surface != IntPtr.Zero && !panels.Contains(surface)) panels.Add(surface);
+        }
+
+        private static void AddGlassPanelChain(List<IntPtr> panels, IntPtr root)
+        {
+            if (root == IntPtr.Zero || !IsWindow(root) || !IsWindowVisible(root)) return;
+            RECT rr;
+            if (!GetWindowRect(root, out rr)) return;
+            long rootArea = (long)(rr.Right - rr.Left) * (rr.Bottom - rr.Top);
+            if (!panels.Contains(root)) panels.Add(root);
+            EnumChildWindows(root, delegate(IntPtr child, IntPtr state)
+            {
+                if (!IsWindowVisible(child)) return true;
+                RECT cr;
+                if (!GetWindowRect(child, out cr)) return true;
+                long area = (long)(cr.Right - cr.Left) * (cr.Bottom - cr.Top);
+                if (area >= rootArea * 55 / 100 && !panels.Contains(child)) panels.Add(child);
+                return true;
+            }, IntPtr.Zero);
+        }
+
         private static List<IntPtr> GetGlassPanels(LayoutInfo layout)
         {
-            // O dock direito contem Workspace/Explorer e Properties como subpainéis.
-            // Aplique o efeito na superfície de fundo mais profunda, sem alterar
-            // geometria, ordem Z ou agrupamento dos dois docks.
+            // Centro recebe alpha de configuracao. Docks Qt recebem alpha em cada
+            // wrapper grande, pois cada QWidget pode pintar seu proprio fundo preto.
+            // Toolbox/Creator Store nunca entra nesta lista.
             List<IntPtr> panels = new List<IntPtr>();
-            if (layout.RightPanel != IntPtr.Zero && IsWindow(layout.RightPanel) && IsWindowVisible(layout.RightPanel))
-            {
-                IntPtr surface = FindDeepestPanelSurface(layout.RightPanel);
-                if (surface != IntPtr.Zero) panels.Add(surface);
-            }
-            if (layout.BottomPanel != IntPtr.Zero && IsWindow(layout.BottomPanel) && IsWindowVisible(layout.BottomPanel))
-            {
-                IntPtr surface = FindDeepestPanelSurface(layout.BottomPanel);
-                if (surface != IntPtr.Zero && !panels.Contains(surface)) panels.Add(surface);
-            }
+            AddGlassSurface(panels, layout.Center);
+            if (layout.CenterPath != null && layout.CenterPath.Count > 2)
+                AddGlassSurface(panels, layout.CenterPath[2]);
+            AddGlassSurface(panels, layout.Toolbar);
+            AddGlassPanelChain(panels, layout.RightPanel);
+            AddGlassPanelChain(panels, layout.BottomPanel);
             return panels;
         }
         private static bool IsLayoutOnScreen(LayoutInfo layout)
@@ -546,12 +627,92 @@ namespace StudioChroma
                 visibleArea.IntersectsWith(body) && visibleArea.IntersectsWith(viewport);
         }
 
+        private static void RestoreChildTree(IntPtr parent)
+        {
+            RECT pr;
+            if (parent == IntPtr.Zero || !GetClientRect(parent, out pr)) return;
+            int pw = pr.Right - pr.Left, ph = pr.Bottom - pr.Top;
+            for (IntPtr child = GetWindow(parent, GW_CHILD); child != IntPtr.Zero; child = GetWindow(child, GW_HWNDNEXT))
+            {
+                RECT cr;
+                if (!IsWindow(child) || !GetWindowRect(child, out cr)) continue;
+                int w = Math.Min(pw, cr.Right - cr.Left);
+                int h = Math.Min(ph, cr.Bottom - cr.Top);
+                int dx = pw - w, dy = ph - h;
+                int x = dx > 0 && dx <= 3 ? dx / 2 : 0;
+                int y = 0;
+                if (dx >= 1 && dx <= 3 && dy >= 20 && dy <= 30) y = 24;
+                else if (dy >= 30 && dy <= 45) y = 36;
+                SetWindowPos(child, IntPtr.Zero, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+                RestoreChildTree(child);
+            }
+        }
+
+        private static void RepairOffscreenLayout(LayoutInfo layout)
+        {
+            RECT body, left, right, bottom;
+            if (!GetWindowRect(layout.Body, out body) ||
+                !GetWindowRect(layout.LeftPanel, out left) ||
+                !GetWindowRect(layout.RightPanel, out right) ||
+                !GetWindowRect(layout.BottomPanel, out bottom)) return;
+            int bodyW = body.Right - body.Left, bodyH = body.Bottom - body.Top;
+            int leftW = left.Right - left.Left, rightW = right.Right - right.Left;
+            int bottomH = bottom.Bottom - bottom.Top;
+            int dockH = Math.Max(300, bodyH - bottomH - 3);
+            int centerW = Math.Max(300, bodyW - leftW - rightW - 6);
+            SetWindowPos(layout.DockHost, IntPtr.Zero, 0, 0, bodyW, dockH, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+            SetWindowPos(layout.LeftPanel, IntPtr.Zero, 0, 0, leftW, dockH, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+            SetWindowPos(layout.Center, IntPtr.Zero, leftW + 3, 0, centerW, dockH, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+            SetWindowPos(layout.RightPanel, IntPtr.Zero, leftW + 3 + centerW + 3, 0, rightW, dockH, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+            SetWindowPos(layout.BottomPanel, IntPtr.Zero, 0, dockH + 3, bodyW, bottomH, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+            RestoreChildTree(layout.LeftPanel);
+            RestoreChildTree(layout.Center);
+            RestoreChildTree(layout.RightPanel);
+            RestoreChildTree(layout.BottomPanel);
+        }
+        private static bool ApplyViewportUnderlayLayout(LayoutInfo layout)
+        {
+            Rectangle b = layout.BodyRect;
+            if (b.Width < 500 || b.Height < 300) return false;
+            IntPtr centerSurface = FindDeepestPanelSurface(layout.Center);
+            List<IntPtr> surfacePath = centerSurface != IntPtr.Zero && centerSurface != layout.Center
+                ? BuildPath(layout.Center, centerSurface) : layout.CenterPath;
+            if (surfacePath == null) return false;
+            SaveLayoutWindow(layout.DockHost, false);
+            SaveLayoutWindow(layout.Center, true);
+            for (int i = 0; i < surfacePath.Count; i++) SaveLayoutWindow(surfacePath[i], false);
+            SaveLayoutWindow(layout.BottomPanel, true);
+            SendMessage(layout.Body, WM_SETREDRAW, IntPtr.Zero, IntPtr.Zero);
+            bool ok = true;
+            try
+            {
+                SetWindowPos(layout.Center, new IntPtr(1), 0, 0, 0, 0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+                ok &= MoveAbsolute(layout.DockHost, b.Left, b.Top, b.Width, b.Height);
+                ok &= MoveAbsolute(layout.Center, b.Left, b.Top, b.Width, b.Height);
+                for (int i = 0; i < surfacePath.Count; i++)
+                    ok &= MoveAbsolute(surfacePath[i], b.Left, b.Top, b.Width, b.Height);
+                if (layout.BottomPanel != IntPtr.Zero && IsWindow(layout.BottomPanel) && IsWindowVisible(layout.BottomPanel))
+                    SetWindowPos(layout.BottomPanel, IntPtr.Zero, 0, 0, 0, 0,
+                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+            }
+            finally
+            {
+                SendMessage(layout.Body, WM_SETREDRAW, new IntPtr(1), IntPtr.Zero);
+                RedrawWindow(layout.Body, IntPtr.Zero, IntPtr.Zero,
+                    RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);
+            }
+            return ok;
+        }
         private static bool NeedsExpandedLayout(LayoutInfo layout)
         {
             RECT br, dr, cr, vr;
             if (!GetWindowRect(layout.Body, out br) || !GetWindowRect(layout.DockHost, out dr) ||
                 !GetWindowRect(layout.Center, out cr) || !GetWindowRect(layout.Viewport, out vr)) return true;
             if (!SameRect(br, dr) || !SameRect(br, cr)) return true;
+            IntPtr surface = FindDeepestPanelSurface(layout.Center);
+            RECT sr;
+            if (surface != IntPtr.Zero && GetWindowRect(surface, out sr) && !SameRect(br, sr)) return true;
             int expectedTop = br.Top + layout.TabsHeight + 1 + layout.ToolbarHeight + 2;
             if (vr.Left > br.Left + 8 || vr.Right < br.Right - 8 ||
                 vr.Top > expectedTop + 12 || vr.Bottom < br.Bottom - 8) return true;
@@ -673,6 +834,9 @@ namespace StudioChroma
             SaveLayoutWindow(layout.Body, false);
             SaveLayoutWindow(layout.DockHost, false);
             SaveLayoutWindow(layout.Center, true);
+            IntPtr centerSurface = FindDeepestPanelSurface(layout.Center);
+            if (centerSurface != IntPtr.Zero && centerSurface != layout.Center)
+                SaveLayoutWindow(centerSurface, false);
             for (int i = 0; i < path.Count; i++) SaveLayoutWindow(path[i], false);
             SaveLayoutWindow(layout.Toolbar, false);
             // Guarda tambÃ©m a ordem original dos trÃªs docks principais antes de
@@ -741,30 +905,35 @@ namespace StudioChroma
             {
                 if (hwnd == IntPtr.Zero || !IsWindow(hwnd) || !IsWindowVisible(hwnd)) return true;
                 SavePanelStyle(hwnd);
-                IntPtr previousBlur = GetProp(hwnd, BlurMarker);
-                int desiredBlur = blur ? 2 : 1;
-                IntPtr previousAlpha = GetProp(hwnd, PanelGlassAlpha);
-                if (previousBlur == IntPtr.Zero || previousBlur.ToInt32() != desiredBlur ||
-                    previousAlpha == IntPtr.Zero || previousAlpha.ToInt32() != alpha)
+                int style = GetWindowLong(hwnd, GWL_EXSTYLE);
+                if ((style & WS_EX_LAYERED) == 0)
                 {
-                    bool applied = ApplyPanelBlur(hwnd, alpha, blur);
-                    if (!applied)
+                    SetWindowLong(hwnd, GWL_EXSTYLE, style | WS_EX_LAYERED);
+                    SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0,
+                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+                }
+                IntPtr previousAlpha = GetProp(hwnd, PanelGlassAlpha);
+                if (previousAlpha == IntPtr.Zero || previousAlpha.ToInt32() != alpha || GetProp(hwnd, BlurMarker) == IntPtr.Zero)
+                {
+                    // DWM Accent Policy nao altera de forma confiavel filhos Qt.
+                    // WS_EX_LAYERED + LWA_ALPHA compoe a superficie com o que estiver atras,
+                    // sem alterar tamanho, ordem Z ou agrupamento dos docks.
+                    if (!SetLayeredWindowAttributes(hwnd, 0, alpha, LWA_ALPHA))
                     {
-                        ModRuntime.Log("Visual Vidro: DWM recusou transparencia no painel 0x" + hwnd.ToInt64().ToString("X") + ".");
+                        ModRuntime.Log("Visual Vidro: SetLayeredWindowAttributes falhou em 0x" + hwnd.ToInt64().ToString("X") + " (erro " + Marshal.GetLastWin32Error() + ").");
                         return false;
                     }
-                    SetProp(hwnd, BlurMarker, new IntPtr(desiredBlur));
                     SetProp(hwnd, PanelGlassAlpha, new IntPtr(alpha));
+                    SetProp(hwnd, BlurMarker, new IntPtr(3));
                 }
                 return true;
             }
             catch (Exception ex)
             {
-                ModRuntime.Log("Visual Vidro: falha ao aplicar vidro no painel: " + ex.Message);
+                ModRuntime.Log("Visual Vidro: falha ao aplicar transparencia: " + ex.Message);
                 return false;
             }
         }
-
         private static bool ApplyPanelBlur(IntPtr hwnd, byte alpha, bool blur)
         {
             ACCENT_POLICY policy = new ACCENT_POLICY();
@@ -796,6 +965,54 @@ namespace StudioChroma
             return depth;
         }
 
+        private static void RestorePanelStylesOnly(IntPtr root)
+        {
+            if (root == IntPtr.Zero || !IsWindow(root)) return;
+            List<IntPtr> children = new List<IntPtr>();
+            EnumChildWindows(root, delegate(IntPtr hwnd, IntPtr state)
+            {
+                if (GetProp(hwnd, PanelMarker) != IntPtr.Zero) children.Add(hwnd);
+                return true;
+            }, IntPtr.Zero);
+            foreach (IntPtr hwnd in children)
+            {
+                if (!IsWindow(hwnd)) continue;
+                int originalStyle = GetProp(hwnd, PanelStyle).ToInt32();
+                int currentStyle = GetWindowLong(hwnd, GWL_EXSTYLE);
+                if (currentStyle != originalStyle)
+                {
+                    SetWindowLong(hwnd, GWL_EXSTYLE, originalStyle);
+                    SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0,
+                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+                }
+                if ((originalStyle & WS_EX_LAYERED) != 0)
+                {
+                    uint key = unchecked((uint)GetProp(hwnd, PanelKey).ToInt32());
+                    byte alpha = (byte)GetProp(hwnd, PanelAlpha).ToInt32();
+                    uint flags = unchecked((uint)GetProp(hwnd, PanelFlags).ToInt32());
+                    if (flags != 0) SetLayeredWindowAttributes(hwnd, key, alpha, flags);
+                }
+                if (GetProp(hwnd, BlurMarker) != IntPtr.Zero)
+                {
+                    ACCENT_POLICY policy = new ACCENT_POLICY();
+                    policy.AccentState = ACCENT_DISABLED;
+                    IntPtr memory = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(ACCENT_POLICY)));
+                    try
+                    {
+                        Marshal.StructureToPtr(policy, memory, false);
+                        WINDOWCOMPOSITIONATTRIBDATA data = new WINDOWCOMPOSITIONATTRIBDATA();
+                        data.Attribute = WCA_ACCENT_POLICY; data.Data = memory;
+                        data.SizeOfData = Marshal.SizeOf(typeof(ACCENT_POLICY));
+                        SetWindowCompositionAttribute(hwnd, ref data);
+                    }
+                    catch { }
+                    finally { Marshal.FreeHGlobal(memory); }
+                }
+                RemoveProp(hwnd, PanelMarker); RemoveProp(hwnd, PanelStyle); RemoveProp(hwnd, PanelAlpha);
+                RemoveProp(hwnd, PanelFlags); RemoveProp(hwnd, PanelKey); RemoveProp(hwnd, PanelGlassAlpha);
+                RemoveProp(hwnd, BlurMarker);
+            }
+        }
         private static void RestoreSavedWindows(IntPtr root)
         {
             if (root == IntPtr.Zero || !IsWindow(root)) return;
