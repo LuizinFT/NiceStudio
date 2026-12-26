@@ -12,9 +12,9 @@ using System.Windows.Forms;
 namespace StudioChroma
 {
     /// <summary>
-    /// Visual Vidro: aplica material translucido somente ao fundo dos paineis laterais
-    /// e inferior. Nunca redimensiona, move ou reordena janelas do Roblox Studio;
-    /// o layout e o viewport permanecem sob controle do gerenciador Qt do Studio.
+    /// Visual Vidro: amplia o viewport 3D nativo para ocupar a area de trabalho
+    /// atras dos paineis laterais/inferiores. Somente esses paineis recebem vidro;
+    /// o viewport central, a interface do jogo e o HUD permanecem sem opacidade global.
     /// </summary>
     internal static class GlassRuntime
     {
@@ -31,6 +31,10 @@ namespace StudioChroma
         private const int GW_HWNDPREV = 3;
         private const int GW_CHILD = 5;
         private const int WM_SETREDRAW = 0x000B;
+        private const int SM_XVIRTUALSCREEN = 76;
+        private const int SM_YVIRTUALSCREEN = 77;
+        private const int SM_CXVIRTUALSCREEN = 78;
+        private const int SM_CYVIRTUALSCREEN = 79;
         private const uint RDW_INVALIDATE = 0x0001;
         private const uint RDW_ERASE = 0x0004;
         private const uint RDW_ALLCHILDREN = 0x0080;
@@ -55,12 +59,15 @@ namespace StudioChroma
         private const string LayoutZMarker = "NiceStudio.VisualVidro.ZOrder";
         private const string BlurMarker = "NiceStudio.VisualVidro.Blur";
 
-        private const int DefaultOpacityPercent = 88;
+        private const int DefaultOpacityPercent = 38;
         private const int MinOpacityPercent = 30;
         private const int MaxOpacityPercent = 100;
 
         [StructLayout(LayoutKind.Sequential)]
         private struct RECT { public int Left, Top, Right, Bottom; }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct POINT { public int X, Y; }
 
         [StructLayout(LayoutKind.Sequential)]
         private struct ACCENT_POLICY
@@ -87,6 +94,8 @@ namespace StudioChroma
         [DllImport("user32.dll")] private static extern IntPtr GetParent(IntPtr hwnd);
         [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hwnd, int command);
         [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+        [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
+        [DllImport("user32.dll")] private static extern bool ScreenToClient(IntPtr hwnd, ref POINT point);
         [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr parent, EnumChildProc callback, IntPtr lParam);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hwnd, StringBuilder text, int maxCount);
         [DllImport("user32.dll", EntryPoint = "GetWindowLong", SetLastError = true)] private static extern int GetWindowLong(IntPtr hwnd, int index);
@@ -190,12 +199,16 @@ namespace StudioChroma
             IntPtr trackedViewport = IntPtr.Zero;
             DateTime nextSearch = DateTime.MinValue;
             DateTime nextLayoutCheck = DateTime.MinValue;
+            DateTime mismatchSince = DateTime.MinValue;
+            DateTime lastLayoutApply = DateTime.MinValue;
             DateTime configWriteUtc = DateTime.MinValue;
+            Rectangle lastAttemptBodyRect = Rectangle.Empty;
+            string lastAttemptLayoutSignature = "";
+            int layoutApplyAttempts = 0;
             GlassConfig config = new GlassConfig();
             bool configLoaded = false;
             bool loggedApply = false;
-            int lastLoggedOpacity = -1;
-            int lastLoggedBlur = -1;
+            bool loggedLayoutFailure = false;
             bool loggedTransparencyFailure = false;
 
             try
@@ -232,9 +245,13 @@ namespace StudioChroma
                         trackedViewport = IntPtr.Zero;
                         nextSearch = DateTime.MinValue;
                         nextLayoutCheck = DateTime.MinValue;
+                        mismatchSince = DateTime.MinValue;
+                        lastLayoutApply = DateTime.MinValue;
+                        lastAttemptBodyRect = Rectangle.Empty;
+                        lastAttemptLayoutSignature = "";
+                        layoutApplyAttempts = 0;
                         loggedApply = false;
-                        lastLoggedOpacity = -1;
-                        lastLoggedBlur = -1;
+                        loggedLayoutFailure = false;
                         loggedTransparencyFailure = false;
                     }
 
@@ -259,15 +276,76 @@ namespace StudioChroma
 
                     if (now >= nextLayoutCheck)
                     {
-                        // A geometria do Roblox Studio pertence ao layout manager do Qt.
-                        // Redimensionar Body/DockHost/Center e seus descendentes faz o Qt
-                        // recalcular os docks e causa o efeito de "layout quebrado".
-                        // O Visual Vidro agora e estritamente nao-invasivo: nao move,
-                        // redimensiona nem reordena nenhuma janela do Studio.
-                        nextLayoutCheck = now.AddMilliseconds(250);
+                        nextLayoutCheck = now.AddMilliseconds(100);
                         LayoutInfo layout;
                         if (TryLocateLayout(window, trackedViewport, out layout))
                         {
+                            // O Windows move janelas minimizadas/ocultas para coordenadas
+                            // como 32000. Nunca expanda a hierarquia Qt nesse estado: espere
+                            // a janela voltar para a area visivel do monitor.
+                            if (!IsLayoutOnScreen(layout))
+                            {
+                                Thread.Sleep(80);
+                                continue;
+                            }
+
+                            string layoutSignature = GetLayoutSignature(layout);
+                            bool geometryChanged = !layout.BodyRect.Equals(lastAttemptBodyRect) ||
+                                !string.Equals(layoutSignature, lastAttemptLayoutSignature, StringComparison.Ordinal);
+                            if (geometryChanged)
+                            {
+                                lastAttemptBodyRect = layout.BodyRect;
+                                lastAttemptLayoutSignature = layoutSignature;
+                                mismatchSince = now;
+                                layoutApplyAttempts = 0;
+                                loggedApply = false;
+                                loggedLayoutFailure = false;
+                            }
+
+                            bool mismatch = NeedsExpandedLayout(layout);
+                            if (!mismatch)
+                            {
+                                mismatchSince = DateTime.MinValue;
+                                layoutApplyAttempts = 0;
+                                loggedApply = true;
+                            }
+                            else
+                            {
+                                if (mismatchSince == DateTime.MinValue) mismatchSince = now;
+                                bool stable = (now - mismatchSince).TotalMilliseconds >= (layoutApplyAttempts == 0 ? 0 : 420);
+                                bool cooled = lastLayoutApply == DateTime.MinValue ||
+                                    (now - lastLayoutApply).TotalMilliseconds >= 1200;
+                                if (stable && cooled && layoutApplyAttempts < 2)
+                                {
+                                    layoutApplyAttempts++;
+                                    lastLayoutApply = now;
+                                    if (ApplyExpandedLayout(layout))
+                                    {
+                                        bool verified = !NeedsExpandedLayout(layout);
+                                        loggedApply = verified;
+                                        loggedLayoutFailure = false;
+                                        ModRuntime.Log((verified
+                                            ? "Visual Vidro: viewport 3D expandido e verificado atras dos paineis; "
+                                            : "Visual Vidro: viewport 3D expandido, mas a geometria ainda diverge; ") +
+                                            "opacidade " + config.OpacityPercent + "%; desfoque " +
+                                            (config.Blur ? "ativado" : "desativado") + ". " + DescribeLayoutGeometry(layout));
+                                    }
+                                    else if (!loggedLayoutFailure)
+                                    {
+                                        loggedLayoutFailure = true;
+                                        ModRuntime.Log("Visual Vidro: nao foi possivel expandir o viewport; verifique a hierarquia atual do Studio. " +
+                                            DescribeLayoutGeometry(layout));
+                                    }
+                                    mismatchSince = DateTime.MinValue;
+                                }
+                                else if (layoutApplyAttempts >= 2 && !loggedLayoutFailure)
+                                {
+                                    loggedLayoutFailure = true;
+                                    ModRuntime.Log("Visual Vidro: limite de duas tentativas para esta geometria; evitando redimensionamentos repetidos. " +
+                                        DescribeLayoutGeometry(layout));
+                                }
+                            }
+
                             List<IntPtr> panels = GetGlassPanels(layout);
                             bool panelFailure = false;
                             byte alpha = (byte)Math.Max(1, Math.Min(255,
@@ -275,16 +353,6 @@ namespace StudioChroma
                             foreach (IntPtr panel in panels)
                             {
                                 if (!ApplyPanelGlass(panel, alpha, config.Blur)) panelFailure = true;
-                            }
-
-                            int blurState = config.Blur ? 1 : 0;
-                            if (!loggedApply || lastLoggedOpacity != config.OpacityPercent || lastLoggedBlur != blurState)
-                            {
-                                loggedApply = true;
-                                lastLoggedOpacity = config.OpacityPercent;
-                                lastLoggedBlur = blurState;
-                                ModRuntime.Log("Visual Vidro: vidro aplicado somente ao fundo dos paineis; layout nativo preservado; opacidade " +
-                                    config.OpacityPercent + "%; desfoque " + (config.Blur ? "ativado" : "desativado") + ".");
                             }
 
                             if (panelFailure && !loggedTransparencyFailure)
@@ -479,10 +547,70 @@ namespace StudioChroma
         private static List<IntPtr> GetGlassPanels(LayoutInfo layout)
         {
             List<IntPtr> panels = new List<IntPtr>();
-            if (layout.LeftPanel != IntPtr.Zero) panels.Add(layout.LeftPanel);
-            if (layout.RightPanel != IntPtr.Zero && layout.RightPanel != layout.LeftPanel) panels.Add(layout.RightPanel);
-            if (layout.BottomPanel != IntPtr.Zero && !panels.Contains(layout.BottomPanel)) panels.Add(layout.BottomPanel);
+            AddPanelGlassSurfaces(panels, layout.LeftPanel);
+            AddPanelGlassSurfaces(panels, layout.RightPanel);
+            AddPanelGlassSurfaces(panels, layout.BottomPanel);
             return panels;
+        }
+
+        private static void AddPanelGlassSurfaces(List<IntPtr> panels, IntPtr panel)
+        {
+            if (panel == IntPtr.Zero || !IsWindow(panel) || !IsWindowVisible(panel)) return;
+            if (!panels.Contains(panel)) panels.Add(panel);
+
+            // O fundo de alguns docks (principalmente Explorer/Properties) e composto
+            // por varias janelas Qt encaixadas. Aplicar o material apenas ao contorno
+            // externo deixa essas superficies internas pretas e esconde o cenario.
+            // Inclua somente superfícies Qt grandes, que representam fundos de painel;
+            // botoes, linhas, textos e controles pequenos continuam intactos.
+            RECT root;
+            if (!GetWindowRect(panel, out root)) return;
+            int rootWidth = root.Right - root.Left;
+            int rootHeight = root.Bottom - root.Top;
+            long rootArea = (long)rootWidth * rootHeight;
+            if (rootWidth < 150 || rootHeight < 100 || rootArea <= 0) return;
+
+            int minWidth = Math.Max(120, rootWidth * 80 / 100);
+            int minHeight = Math.Max(48, rootHeight * 28 / 100);
+            EnumChildWindows(panel, delegate(IntPtr child, IntPtr lParam)
+            {
+                if (!IsWindow(child) || !IsWindowVisible(child)) return true;
+
+                StringBuilder className = new StringBuilder(128);
+                GetClassName(child, className, className.Capacity);
+                if (!className.ToString().StartsWith("Qt", StringComparison.Ordinal)) return true;
+
+                RECT rect;
+                if (!GetWindowRect(child, out rect)) return true;
+                int width = rect.Right - rect.Left;
+                int height = rect.Bottom - rect.Top;
+                long area = (long)width * height;
+                if (width < minWidth || height < minHeight || area < rootArea * 24 / 100) return true;
+
+                if (!panels.Contains(child)) panels.Add(child);
+                return true;
+            }, IntPtr.Zero);
+        }
+
+        private static bool IsLayoutOnScreen(LayoutInfo layout)
+        {
+            RECT bodyRect, viewportRect;
+            if (!GetWindowRect(layout.Body, out bodyRect) ||
+                !GetWindowRect(layout.Viewport, out viewportRect)) return false;
+
+            int screenX = GetSystemMetrics(SM_XVIRTUALSCREEN);
+            int screenY = GetSystemMetrics(SM_YVIRTUALSCREEN);
+            int screenWidth = GetSystemMetrics(SM_CXVIRTUALSCREEN);
+            int screenHeight = GetSystemMetrics(SM_CYVIRTUALSCREEN);
+            if (screenWidth <= 0 || screenHeight <= 0) return false;
+
+            Rectangle visibleArea = new Rectangle(screenX, screenY, screenWidth, screenHeight);
+            Rectangle body = Rectangle.FromLTRB(bodyRect.Left, bodyRect.Top, bodyRect.Right, bodyRect.Bottom);
+            Rectangle viewport = Rectangle.FromLTRB(viewportRect.Left, viewportRect.Top,
+                viewportRect.Right, viewportRect.Bottom);
+
+            return body.Width >= 500 && body.Height >= 300 &&
+                visibleArea.IntersectsWith(body) && visibleArea.IntersectsWith(viewport);
         }
 
         private static bool NeedsExpandedLayout(LayoutInfo layout)
@@ -499,7 +627,46 @@ namespace StudioChroma
 
         private static bool SameRect(RECT a, RECT b)
         {
-            return a.Left == b.Left && a.Top == b.Top && a.Right == b.Right && a.Bottom == b.Bottom;
+            // Qt pode arredondar as bordas em 1-2 px entre o layout e o compositor.
+            // Essa tolerancia evita tratar pequenas diferencas de DPI como um layout novo.
+            const int tolerance = 3;
+            return Math.Abs(a.Left - b.Left) <= tolerance &&
+                Math.Abs(a.Top - b.Top) <= tolerance &&
+                Math.Abs(a.Right - b.Right) <= tolerance &&
+                Math.Abs(a.Bottom - b.Bottom) <= tolerance;
+        }
+
+        private static string GetLayoutSignature(LayoutInfo layout)
+        {
+            StringBuilder value = new StringBuilder();
+            value.Append(layout.Body.ToInt64()).Append('|')
+                .Append(layout.DockHost.ToInt64()).Append('|')
+                .Append(layout.Center.ToInt64()).Append('|')
+                .Append(layout.Viewport.ToInt64()).Append('|')
+                .Append(layout.LeftPanel.ToInt64()).Append('|')
+                .Append(layout.RightPanel.ToInt64()).Append('|')
+                .Append(layout.BottomPanel.ToInt64()).Append('|')
+                .Append(layout.Toolbar.ToInt64());
+            if (layout.CenterPath != null)
+                foreach (IntPtr hwnd in layout.CenterPath) value.Append('|').Append(hwnd.ToInt64());
+            return value.ToString();
+        }
+
+        private static string DescribeLayoutGeometry(LayoutInfo layout)
+        {
+            return "Body=" + WindowRectText(layout.Body) +
+                "; Dock=" + WindowRectText(layout.DockHost) +
+                "; Center=" + WindowRectText(layout.Center) +
+                "; Viewport=" + WindowRectText(layout.Viewport) +
+                "; Panels=" + GetGlassPanels(layout).Count;
+        }
+
+        private static string WindowRectText(IntPtr hwnd)
+        {
+            RECT rect;
+            return hwnd != IntPtr.Zero && GetWindowRect(hwnd, out rect)
+                ? string.Format("[{0},{1},{2},{3}]", rect.Left, rect.Top, rect.Right, rect.Bottom)
+                : "[indisponivel]";
         }
 
         private static void SaveLayoutWindow(IntPtr hwnd, bool saveZOrder)
@@ -536,9 +703,18 @@ namespace StudioChroma
         private static bool MoveAbsolute(IntPtr hwnd, int x, int y, int width, int height)
         {
             IntPtr parent = GetParent(hwnd);
-            RECT pr;
-            if (parent == IntPtr.Zero || !GetWindowRect(parent, out pr)) return false;
-            return SetWindowPos(hwnd, IntPtr.Zero, x - pr.Left, y - pr.Top, width, height,
+            if (parent == IntPtr.Zero || !IsWindow(parent)) return false;
+
+            // SetWindowPos expects client coordinates for child windows. GetWindowRect
+            // returns the parent's outer screen rectangle and can be offset by non-client
+            // borders/DPI. Convert the intended screen position to the exact parent client
+            // coordinate space before resizing the Qt hierarchy.
+            POINT position = new POINT();
+            position.X = x;
+            position.Y = y;
+            if (!ScreenToClient(parent, ref position)) return false;
+
+            return SetWindowPos(hwnd, IntPtr.Zero, position.X, position.Y, width, height,
                 SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
         }
 
@@ -732,7 +908,8 @@ namespace StudioChroma
             foreach (IntPtr hwnd in children)
             {
                 RemoveProp(hwnd, PanelMarker); RemoveProp(hwnd, PanelStyle); RemoveProp(hwnd, PanelAlpha);
-                RemoveProp(hwnd, PanelFlags); RemoveProp(hwnd, PanelKey); RemoveProp(hwnd, PanelGlassAlpha); RemoveProp(hwnd, BlurMarker);
+                RemoveProp(hwnd, PanelFlags); RemoveProp(hwnd, PanelKey); RemoveProp(hwnd, PanelGlassAlpha);
+                RemoveProp(hwnd, BlurMarker);
                 RemoveProp(hwnd, LayoutMarker); RemoveProp(hwnd, LayoutLeft); RemoveProp(hwnd, LayoutTop);
                 RemoveProp(hwnd, LayoutRight); RemoveProp(hwnd, LayoutBottom); RemoveProp(hwnd, LayoutPrevious);
                 RemoveProp(hwnd, LayoutZMarker);

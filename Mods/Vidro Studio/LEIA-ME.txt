@@ -1,28 +1,40 @@
-VISUAL VIDRO — PAINÉIS TRANSLÚCIDOS SEM ALTERAR O LAYOUT
+VISUAL VIDRO — CENÁRIO 3D AO VIVO AMPLIADO COM PAINÉIS TRANSLÚCIDOS
 
-O Visual Vidro aplica o material nativo de vidro/transparência do Windows
-somente ao fundo dos painéis laterais e inferior do Roblox Studio.
+O Visual Vidro amplia o viewport 3D nativo do Roblox Studio para que a mesma
+cena continue por trás dos painéis laterais e inferior. O cenário é renderizado
+ao vivo pelo próprio Studio: não é captura, imagem duplicada, espelhamento ou
+uma segunda janela com FPS independente.
 
-O mod não redimensiona, desloca ou reordena o viewport, os painéis, as barras
-ou qualquer janela interna do Studio. O layout de encaixe (docks) continua sob
-controle do próprio Roblox Studio, evitando conflitos com o gerenciador Qt.
+A expansão preserva a área de trabalho central e posiciona o viewport por trás
+dos docks, mantendo Explorer, Properties, Creator Store e os outros painéis na
+frente e utilizáveis. O vidro é aplicado aos fundos que o compositor do Windows
+aceita; textos, ícones e controles não recebem opacidade global.
 
-Textos, ícones e controles permanecem na frente do efeito. O viewport central,
-as ferramentas e a interface/GUI do jogo não recebem opacidade global.
+IMPORTANTE SOBRE OS PAINÉIS INTERNOS
+Algumas superfícies internas de Explorer/Properties são pintadas pelo próprio
+Roblox Studio/Qt com um fundo opaco. Elas podem continuar escuras mesmo quando
+o viewport real está expandido por trás. O mod não força opacidade global nessas
+superfícies, pois isso também desbotaria textos, ícones e controles.
 
 COMO USAR
 1. Na aba Mods do NiceStudio, instale o Visual Vidro.
 2. Clique em Configurar Mod para abrir a janela de configuração.
-3. Opacidade: ajuste de 30 a 100. Valores menores deixam o material mais
-   transparente; 100 deixa o fundo dos painéis opaco.
-4. Desfoque: ative para aplicar o efeito de vidro fosco do Windows.
-5. Clique em Salvar. A alteração é aplicada sem reiniciar o Studio.
-6. Clique em Remover Mod para restaurar o material original dos painéis.
+3. Opacidade: ajuste de 30 a 100. Valores menores mostram mais do cenário através
+   dos fundos que aceitam transparência. 38 é o novo padrão visual.
+4. Desfoque: desativado mostra o cenário com mais nitidez; ativado aplica vidro
+   fosco nos fundos compatíveis.
+5. Clique em Salvar. As alterações são aplicadas ao Roblox Studio aberto.
+6. Clique em Remover Mod para restaurar a geometria e os estilos originais.
 
-OBSERVAÇÕES
-- Não há captura, espelhamento ou segunda imagem do viewport.
-- O mod não muda o tamanho, a posição, o z-order ou o estado de encaixe.
-- O efeito é aplicado somente aos fundos dos painéis identificados.
-- Ao fechar o Studio ou remover o mod, o efeito é desativado e os estilos
-  originais são restaurados.
+ESTABILIDADE DO LAYOUT
+- O viewport 3D nativo continua ampliado por trás dos docks; esse mecanismo não
+  foi removido.
+- A posição de cada janela é convertida para o sistema de coordenadas de cliente
+  do Windows.
+- O mod só redimensiona quando a geometria ou a hierarquia realmente muda.
+- No máximo duas tentativas são feitas para uma mesma geometria.
+- Quando o Studio está minimizado ou seu viewport está fora da área visível,
+  o mod aguarda em vez de reposicionar janelas em coordenadas fora da tela.
+- Ao fechar o Studio ou remover o mod, posições, tamanhos, ordem e estilos
+  originais salvos são restaurados.
 - A configuração é mantida em vidro.ini para compatibilidade entre versões.
