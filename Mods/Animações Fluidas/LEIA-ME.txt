@@ -1,0 +1,32 @@
+ANIMAÇÕES FLUIDAS — ABERTURA E FECHAMENTO DAS ABAS E DOCKS DO ROBLOX STUDIO
+
+O mod anima os painéis do Roblox Studio: ao abrir, o painel desliza e faz fade
+entrando na tela; ao fechar, ele desliza em direção à borda da tela onde
+desaparece, com fade. Funciona com Workspace/Explorer, Properties, Toolbox,
+Output e demais abas e docks reconhecidos pelo layout do Studio.
+
+DIREÇÃO DAS ANIMAÇÕES
+- Painéis à direita (Workspace, Properties e semelhantes) deslizam para a direita.
+- Toolbox e painéis à esquerda deslizam para a esquerda.
+- Output e painéis inferiores deslizam para baixo.
+- Ao fechar apenas uma aba de uma coluna com outro painel aberto, somente o
+  painel afetado anima; ao fechar o último painel da coluna, a coluna inteira
+  desliza para fora.
+
+CONFIGURAÇÃO (animacoes.ini)
+DuracaoMs        Duração de cada animação em ms (60 a 1500; padrão 220).
+DistanciaPercent Distância do deslizamento, em % da largura/altura do painel
+                 (0 a 150; padrão 100).
+Desvanecer       1 = fade de opacidade; 0 = sem fade.
+Deslizar         1 = deslizamento direcional; 0 = somente fade.
+AnimarAbertura   1 = anima a abertura; 0 = mostra imediatamente.
+AnimarFechamento 1 = anima o fechamento; 0 = fecha imediatamente.
+
+Também são aceitos os nomes em inglês DurationMs, DistancePercent, Fade, Slide,
+AnimateOpen e AnimateClose. Salve o arquivo: o NiceStudio e o auxiliar recarregam
+a configuração automaticamente, sem reiniciar o Roblox Studio. Use Configurar Mod no cartão do mod para ajustar tudo dentro do NiceStudio.
+
+INSTALAÇÃO E REMOÇÃO
+Clique em Instalar Mod. O auxiliar de movimento é iniciado para as janelas do
+Roblox Studio já abertas e para as próximas sessões. Ao remover o mod, as
+animações são desativadas e qualquer painel temporariamente ocultado é restaurado.

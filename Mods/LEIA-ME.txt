@@ -25,8 +25,27 @@ RuntimeMode=oneko
 AssetDirectory=images
 Source=https://github.com/glreno/oneko
 
+Vidro Studio (transparência da janela):
+Name=Vidro Studio
+Description=Deixa os paineis do Roblox Studio translucidos como vidro, revelando o mapa atras deles
+Preview=preview.png
+Type=ExternalApp
+RuntimeMode=vidro
+AssetFile=vidro.ini
+
+Animações Fluidas (abertura e fechamento das abas e docks):
+Name=Animações Fluidas
+Description=Anima a abertura e o fechamento das abas e docks do Roblox Studio com deslizamento e fade na direção da borda da tela.
+Type=ExternalApp
+RuntimeMode=animacoes
+AssetFile=animacoes.ini
+
+As Animações Fluidas animam a abertura e o fechamento das abas e docks do Roblox Studio com deslizamento e fade na direção da borda da tela. Painéis à direita, como Workspace e Properties, deslizam para a direita; Toolbox desliza para a esquerda; Output desliza para baixo. O arquivo animacoes.ini aceita DuracaoMs (60 a 1500, padrão 220), DistanciaPercent (0 a 150, padrão 100), Desvanecer (0 ou 1), Deslizar (0 ou 1), AnimarAbertura (0 ou 1) e AnimarFechamento (0 ou 1). Edite e salve para aplicar ao Studio aberto. Ao remover o mod, as animações são desativadas e os painéis são restaurados.
+
+O Vidro Studio deixa os paineis da janela principal do Roblox Studio translúcidos como vidro, sem alterar as cores do tema. O efeito é interno ao Studio: os paineis mostram o próprio mapa do viewport estendido em espelho atrás deles, e nunca o desktop ou outras janelas do PC. O arquivo vidro.ini aceita Opacidade (30 a 100, padrão 88) e Desfoque (0 ou 1); Desfoque=1 aplica vidro fosco somente ao mapa atrás dos paineis, mantendo o viewport central nítido. Edite e salve para aplicar ao Studio aberto. Ao remover o mod ou fechar o Studio, a janela volta ao modo opaco.
+
 O Oneko aparece após o Roblox Studio criar uma janela principal visível. O overlay é transparente e não captura cliques nem o foco do teclado. Ao clicar no X nativo da janela do Roblox Studio ou pressionar Alt+F4, o processo do Studio termina e o monitor encerra automaticamente o gato. Ele volta a aparecer na próxima abertura do Studio.
 
 O player GIF permanece recortado dentro da área cliente do Roblox Studio. Para a playlist GIF, coloque arquivos .gif em Mods\GIF Aleatório\gifs antes de instalar, ou em %LOCALAPPDATA%\NiceStudio\ModsRuntime\Gif\gifs.
 
-Na aba Mods, clique em Atualizar lista depois de adicionar pastas. Plugins Roblox são copiados para %LOCALAPPDATA%\Roblox\Plugins. O Oneko e o player GIF são executados pelo runtime do NiceStudio, sem plugin Lua separado.
+Na aba Mods, clique em Atualizar lista depois de adicionar pastas. Plugins Roblox são copiados para %LOCALAPPDATA%\Roblox\Plugins. O Oneko, o player GIF, o Vidro Studio e as Animações Fluidas são executados pelo runtime do NiceStudio, sem plugin Lua separado.

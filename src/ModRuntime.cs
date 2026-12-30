@@ -227,6 +227,8 @@ namespace StudioChroma
                 return Path.Combine(RuntimeRoot, "Oneko");
             if (string.Equals(runtime, "Glass", StringComparison.OrdinalIgnoreCase))
                 return Path.Combine(RuntimeRoot, "Glass");
+            if (string.Equals(runtime, "Motion", StringComparison.OrdinalIgnoreCase))
+                return Path.Combine(RuntimeRoot, "Motion");
             throw new InvalidOperationException("Tipo de mod externo não suportado: " + runtime);
         }
 
@@ -273,6 +275,23 @@ namespace StudioChroma
             return Path.Combine(runtimeDirectory, "vidro.ini");
         }
 
+        public static string GetMotionConfigPath()
+        {
+            string runtimeDirectory = GetRuntimeDirectory("Motion");
+            try
+            {
+                string pointer = Path.Combine(runtimeDirectory, "config-path.txt");
+                if (File.Exists(pointer))
+                {
+                    string configured = File.ReadAllText(pointer, Encoding.UTF8).Trim();
+                    if (!string.IsNullOrWhiteSpace(configured) && File.Exists(configured))
+                        return configured;
+                }
+            }
+            catch { }
+            return Path.Combine(runtimeDirectory, "animacoes.ini");
+        }
+
         public static bool IsInstalled(string runtime)
         {
             try
@@ -299,6 +318,9 @@ namespace StudioChroma
 
                 if (string.Equals(runtime, "Glass", StringComparison.OrdinalIgnoreCase))
                     return Directory.Exists(directory) && File.Exists(Path.Combine(directory, "vidro.ini"));
+
+                if (string.Equals(runtime, "Motion", StringComparison.OrdinalIgnoreCase))
+                    return Directory.Exists(directory) && File.Exists(Path.Combine(directory, "animacoes.ini"));
 
                 return false;
             }
@@ -899,6 +921,22 @@ namespace StudioChroma
 
         }
 
+        public static void InstallMotion(string configSource)
+        {
+            if (string.IsNullOrWhiteSpace(configSource) || !File.Exists(configSource))
+                throw new FileNotFoundException("O arquivo de configuração das Animações Fluidas não foi encontrado.", configSource);
+
+            string target = GetRuntimeDirectory("Motion");
+            Directory.CreateDirectory(target);
+            File.Copy(configSource, Path.Combine(target, "animacoes.ini"), true);
+            File.WriteAllText(Path.Combine(target, "config-path.txt"),
+                Path.GetFullPath(configSource), new UTF8Encoding(false));
+            File.WriteAllText(GetMarkerPath("Motion"),
+                "NiceStudio Animações Fluidas; dock and panel motion\r\n", new UTF8Encoding(false));
+            EnsureWatcherRunning();
+            Log("Animações Fluidas instalado; auxiliar de movimento ativado para as próximas sessões e para o Studio aberto.");
+        }
+
         internal static string GetHelperPidPath(string runtime, int pid)
         {
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -913,6 +951,12 @@ namespace StudioChroma
             if (string.Equals(runtime, "Glass", StringComparison.OrdinalIgnoreCase))
             {
                 try { GlassRuntime.RestoreAllStudioWindows(); } catch { }
+            }
+            else if (string.Equals(runtime, "Motion", StringComparison.OrdinalIgnoreCase))
+            {
+                // O marcador já foi removido: o auxiliar encerra e restaura os estilos.
+                // A restauração direta cobre uma eventual saída demorada do processo.
+                try { MotionRuntime.RestoreAllStudioWindows(); } catch { }
             }
             try
             {
@@ -1195,6 +1239,7 @@ namespace StudioChroma
                 bool gif = IsInstalled("Gif");
                 bool oneko = IsInstalled("Oneko");
                 bool glass = IsInstalled("Glass");
+                bool motion = IsInstalled("Motion");
 
                 Process[] studios;
                 try { studios = Process.GetProcessesByName("RobloxStudioBeta"); }
@@ -1236,6 +1281,9 @@ namespace StudioChroma
                         if (glass && !IsGlassDeferredForStudio(pid))
                             EnsureHost("Glass:" + pid, "Glass", pid,
                                 GetGlassConfigPath(), GetMarkerPath("Glass"));
+                        if (motion)
+                            EnsureHost("Motion:" + pid, "Motion", pid,
+                                GetMotionConfigPath(), GetMarkerPath("Motion"));
                     }
                     catch (Exception ex) { Log("Falha ao detectar o Roblox Studio: " + ex.Message); }
                     finally { studio.Dispose(); }
@@ -1251,16 +1299,19 @@ namespace StudioChroma
                 foreach (KeyValuePair<string, TrackedHost> item in _hosts)
                 {
                     TrackedHost host = item.Value;
-                    bool installed = string.Equals(host.Runtime, "Gif", StringComparison.OrdinalIgnoreCase)
-                        ? gif
-                        : (string.Equals(host.Runtime, "Oneko", StringComparison.OrdinalIgnoreCase)
-                            ? oneko
-                            : string.Equals(host.Runtime, "Glass", StringComparison.OrdinalIgnoreCase) && glass);
+                    bool installed;
+                    if (string.Equals(host.Runtime, "Gif", StringComparison.OrdinalIgnoreCase)) installed = gif;
+                    else if (string.Equals(host.Runtime, "Oneko", StringComparison.OrdinalIgnoreCase)) installed = oneko;
+                    else if (string.Equals(host.Runtime, "Glass", StringComparison.OrdinalIgnoreCase)) installed = glass;
+                    else if (string.Equals(host.Runtime, "Motion", StringComparison.OrdinalIgnoreCase)) installed = motion;
+                    else installed = false;
                     if (!liveStudioIds.Contains(host.StudioPid) || !installed)
                     {
-                        // O auxiliar do vidro restaura o layout ao perceber que o marcador
-                        // sumiu ou que o Studio fechou. Nao o encerre a forca.
-                        if (!string.Equals(host.Runtime, "Glass", StringComparison.OrdinalIgnoreCase))
+                        // Os auxiliares de vidro e animacoes restauram os estilos dos paineis
+                        // ao perceber que o marcador sumiu ou que o Studio fechou. Nao os
+                        // encerre a forca.
+                        if (!string.Equals(host.Runtime, "Glass", StringComparison.OrdinalIgnoreCase) &&
+                            !string.Equals(host.Runtime, "Motion", StringComparison.OrdinalIgnoreCase))
                             StopHost(host.HostPid);
                         remove.Add(item.Key);
                     }
@@ -1290,7 +1341,9 @@ namespace StudioChroma
                     info.FileName = Application.ExecutablePath;
                     string modeArgument = string.Equals(runtime, "Oneko", StringComparison.OrdinalIgnoreCase)
                         ? "--mod-oneko"
-                        : (string.Equals(runtime, "Glass", StringComparison.OrdinalIgnoreCase) ? "--mod-glass" : "--mod-gif");
+                        : (string.Equals(runtime, "Glass", StringComparison.OrdinalIgnoreCase)
+                            ? "--mod-glass"
+                            : (string.Equals(runtime, "Motion", StringComparison.OrdinalIgnoreCase) ? "--mod-motion" : "--mod-gif"));
                     info.Arguments = modeArgument + " " +
                         studioPid.ToString() + " " + Quote(payload) + " " + Quote(marker);
                     info.WorkingDirectory = Path.GetDirectoryName(Application.ExecutablePath);

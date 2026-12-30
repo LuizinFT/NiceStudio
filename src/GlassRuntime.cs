@@ -115,6 +115,7 @@ namespace StudioChroma
         {
             public int OpacityPercent = DefaultOpacityPercent;
             public bool Blur;
+            public bool Invert;
         }
 
         private sealed class LayoutInfo
@@ -148,6 +149,10 @@ namespace StudioChroma
                         int percent;
                         if (int.TryParse(value.Replace("%", "").Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out percent))
                             config.OpacityPercent = Math.Max(MinOpacityPercent, Math.Min(MaxOpacityPercent, percent));
+                    }
+                    else if (key.Equals("InverterCores", StringComparison.OrdinalIgnoreCase))
+                    {
+                        config.Invert = value == "1";
                     }
                     else if (key.Equals("Desfoque", StringComparison.OrdinalIgnoreCase) ||
                              key.Equals("Blur", StringComparison.OrdinalIgnoreCase) ||
@@ -208,15 +213,16 @@ namespace StudioChroma
             bool configLoaded = false;
             bool loggedTransparencyFailure = false;
             bool glassApplied = false;
-            bool underlayApplied = false;
             bool loggedNoWindow = false;
             bool loggedNoLayout = false;
 
+            GlassMirror.SetProcessDPIAware();
+            GlassMirror mirror = new GlassMirror();
             try
             {
                 ModRuntime.Log("Visual Vidro: auxiliar iniciado para o Roblox Studio PID " + studioPid + ".");
                 while (File.Exists(markerPath) && ModRuntime.IsStudioProcessRunning(studioPid))
-                {
+                { System.Windows.Forms.Application.DoEvents(); mirror.Render();
                     try
                     {
                         if (!string.IsNullOrWhiteSpace(configPath) && File.Exists(configPath))
@@ -234,7 +240,7 @@ namespace StudioChroma
 
                     IntPtr window = ModRuntime.FindStudioMainWindow(studioPid);
                     if (window == IntPtr.Zero || !IsWindow(window))
-                    {
+                    { mirror.Hide();
                         if (!loggedNoWindow) { loggedNoWindow = true; ModRuntime.Log("Visual Vidro: janela do Studio indisponivel/minimizada; aguardando restauracao."); }
                         // FindStudioMainWindow ignora janelas minimizadas. Restaure o
                         // alpha usando o ultimo HWND conhecido antes de aguardar o restore.
@@ -265,7 +271,7 @@ namespace StudioChroma
                     }
 
                     if (!IsWindowVisible(window) || IsIconic(window))
-                    {
+                    { mirror.Hide();
                         if (glassApplied)
                         {
                             RestoreSavedWindows(window);
@@ -283,7 +289,7 @@ namespace StudioChroma
                     }
 
                     if (trackedViewport == IntPtr.Zero)
-                    {
+                    { mirror.Hide();
                         Thread.Sleep(100);
                         continue;
                     }
@@ -298,62 +304,29 @@ namespace StudioChroma
                             // como 32000. Nunca expanda a hierarquia Qt nesse estado: espere
                             // a janela voltar para a area visivel do monitor.
                             if (!IsLayoutOnScreen(layout))
-                            {
+                            { mirror.Hide();
                                 // Nao altere a geometria de docks quando o Studio ainda
                                 // estiver recompondo a janela apos minimizar/restaurar.
                                 Thread.Sleep(80);
                                 continue;
                             }
-                            // Expande o viewport por tras do layout sem tocar nos docks laterais.
-                            if (!underlayApplied || NeedsExpandedLayout(layout))
-                            {
-                                if (ApplyViewportUnderlayLayout(layout))
-                                {
-                                    underlayApplied = true;
-                                    ModRuntime.Log("Visual Vidro: viewport expandido por tras do layout; docks preservados.");
-                                }
-                            }
-                            List<IntPtr> panels = GetGlassPanels(layout);
-                            bool panelFailure = false;
-                            byte alpha = (byte)Math.Max(1, Math.Min(255,
-                                (int)Math.Round(config.OpacityPercent * 255.0 / 100.0, MidpointRounding.AwayFromZero)));
-                            foreach (IntPtr panel in panels)
-                            {
-                                byte panelAlpha = (ContainsWindow(layout.RightPanel, panel) || panel == layout.RightPanel ||
-                                    ContainsWindow(layout.BottomPanel, panel) || panel == layout.BottomPanel)
-                                    ? (byte)165 : alpha;
-                                if (!ApplyPanelGlass(panel, panelAlpha, config.Blur)) panelFailure = true;
-                            }
-
-                            if (panelFailure && !loggedTransparencyFailure)
-                            {
-                                loggedTransparencyFailure = true;
-                                ModRuntime.Log("Visual Vidro: um dos paineis nao aceitou o efeito de transparencia.");
-                            }
-                            if (!panelFailure)
-                            {
-                                loggedTransparencyFailure = false;
-                                glassApplied = panels.Count > 0;
-                                if (panels.Count > 0 && lastLayoutApply == DateTime.MinValue)
-                                {
-                                    lastLayoutApply = now;
-                                    ModRuntime.Log("Visual Vidro: alpha aplicado nas superficies centrais/direita/inferior: " +
-                                        string.Join(",", panels.ConvertAll(delegate(IntPtr h) { return "0x" + h.ToInt64().ToString("X"); }).ToArray()) +
-                                        "; Toolbox excluida; opacidade=" + config.OpacityPercent + "%.");
-                                }
-                            }
+                            mirror.Update(window, trackedViewport, layout.RightPanel, layout.BottomPanel, config.OpacityPercent, config.Blur, config.Invert);
                         }
-                        else if (!loggedNoLayout)
+                        else
                         {
+                            mirror.Hide();
+                            if (!loggedNoLayout)
+                            {
                             loggedNoLayout = true;
                             ModRuntime.Log("Visual Vidro: estrutura Qt nao localizada para viewport 0x" + trackedViewport.ToInt64().ToString("X") + ".");
                         }
+                            }
                     }
-                    Thread.Sleep(24);
+                    Thread.Sleep(5);
                 }
             }
             finally
-            {
+            { mirror.Dispose();
                 if (appliedWindow != IntPtr.Zero && IsWindow(appliedWindow)) RestoreSavedWindows(appliedWindow);
                 ModRuntime.Log("Visual Vidro: auxiliar encerrado para o Roblox Studio PID " + studioPid + ".");
             }
@@ -598,10 +571,6 @@ namespace StudioChroma
             // wrapper grande, pois cada QWidget pode pintar seu proprio fundo preto.
             // Toolbox/Creator Store nunca entra nesta lista.
             List<IntPtr> panels = new List<IntPtr>();
-            AddGlassSurface(panels, layout.Center);
-            if (layout.CenterPath != null && layout.CenterPath.Count > 2)
-                AddGlassSurface(panels, layout.CenterPath[2]);
-            AddGlassSurface(panels, layout.Toolbar);
             AddGlassPanelChain(panels, layout.RightPanel);
             AddGlassPanelChain(panels, layout.BottomPanel);
             return panels;

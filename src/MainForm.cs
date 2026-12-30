@@ -278,7 +278,7 @@ namespace StudioChroma
                 catch { }
             }
 
-            public ModInfoDialog(string modName, string description, List<KeyValuePair<string, string>> rows, string howToText = null)
+            public ModInfoDialog(string modName, string description, List<KeyValuePair<string, string>> rows, string howToText = null, string howToTitle = null)
             {
                 Text = "Informações do mod";
                 FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -354,7 +354,9 @@ namespace StudioChroma
                     howTo.Bounds = new Rectangle(dialogW - pad - buttonW * 2 - buttonGap, y, buttonW, buttonH);
                     howTo.Click += delegate
                     {
-                        using (ModInfoDialog instructions = new ModInfoDialog("Como configurar um GIF personalizado", howToText, new List<KeyValuePair<string, string>>()))
+                        string instructionsTitle = string.IsNullOrWhiteSpace(howToTitle)
+                            ? "Como configurar um GIF personalizado" : howToTitle;
+                        using (ModInfoDialog instructions = new ModInfoDialog(instructionsTitle, howToText, new List<KeyValuePair<string, string>>()))
                             instructions.ShowDialog(this);
                     };
                     Controls.Add(howTo);
@@ -935,6 +937,19 @@ namespace StudioChroma
                 IsGlassRuntime(mod.RuntimeMode);
         }
 
+        private static bool IsMotionRuntime(string runtimeMode)
+        {
+            return string.Equals(runtimeMode, "animacoes", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(runtimeMode, "motion", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsMotionMod(ModEntry mod)
+        {
+            return mod != null &&
+                string.Equals(mod.Type, "ExternalApp", StringComparison.OrdinalIgnoreCase) &&
+                IsMotionRuntime(mod.RuntimeMode);
+        }
+
         private List<ModEntry> DiscoverMods()
         {
             List<ModEntry> entries = new List<ModEntry>();
@@ -977,6 +992,10 @@ namespace StudioChroma
                             !string.IsNullOrWhiteSpace(mod.AssetFile) &&
                             Path.GetFileName(mod.AssetFile) == mod.AssetFile)
                             runtime = "Glass";
+                        else if (IsMotionRuntime(mod.RuntimeMode) &&
+                            !string.IsNullOrWhiteSpace(mod.AssetFile) &&
+                            Path.GetFileName(mod.AssetFile) == mod.AssetFile)
+                            runtime = "Motion";
                         else
                             continue;
 
@@ -1053,7 +1072,8 @@ namespace StudioChroma
             bool isOnekoMod = string.Equals(mod.Type, "ExternalApp", StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(mod.RuntimeMode, "oneko", StringComparison.OrdinalIgnoreCase);
             bool isGlassMod = IsGlassMod(mod);
-            bool isToggleMod = isGifMod || isOnekoMod || isGlassMod;
+            bool isMotionMod = IsMotionMod(mod);
+            bool isToggleMod = isGifMod || isOnekoMod || isGlassMod || isMotionMod;
             int cardW = Ui.S(220), cardH = Ui.S(292);
             ModCardPanel card = new ModCardPanel();
             card.Width = cardW;
@@ -1100,7 +1120,8 @@ namespace StudioChroma
                 ? (mod.Installed ? "O mod está instalado. Clique para removê-lo e desativar o player de GIFs." : "Instala o player de GIFs e ativa a sincronização automática dos links do documento.")
                 : (isOnekoMod ? (mod.Installed ? "O Oneko está instalado. Clique para removê-lo e desativar o gato na tela." : "Instala o Oneko e ativa o gato na tela enquanto o Roblox Studio estiver aberto.")
                 : (isGlassMod ? (mod.Installed ? "O Visual Vidro está instalado. Clique para removê-lo e restaurar o layout original do Roblox Studio." : "Instala o Visual Vidro e amplia o viewport 3D nativo por trás dos painéis translúcidos.")
-                : (mod.Installed ? "Este mod já está instalado." : (mod.Type == "ExternalApp" ? "Instala o aplicativo externo e habilita sua execução automática com o Roblox Studio." : "Copia o plugin para a pasta local do Roblox Studio.")))));
+                : (isMotionMod ? (mod.Installed ? "As Animações Fluidas estão instaladas. Clique para removê-las e desativar as animações dos painéis." : "Instala as Animações Fluidas e anima a abertura e o fechamento das abas e docks do Roblox Studio.")
+                : (mod.Installed ? "Este mod já está instalado." : (mod.Type == "ExternalApp" ? "Instala o aplicativo externo e habilita sua execução automática com o Roblox Studio." : "Copia o plugin para a pasta local do Roblox Studio."))))));
             bool gifColorTweenInProgress = false;
             install.Click += delegate
             {
@@ -1154,6 +1175,16 @@ namespace StudioChroma
                 card.Controls.Add(editGlass);
             }
 
+            if (isMotionMod)
+            {
+                FlatButton editMotion = new FlatButton(Localization.Translate("Configurar Mod"), ButtonKind.Secondary);
+                editMotion.Font = Ui.F(9f, FontStyle.Bold);
+                editMotion.Bounds = new Rectangle(Ui.S(7), Ui.S(250), cardW - Ui.S(16), Ui.S(30));
+                _tip.SetToolTip(editMotion, Localization.Translate("Abre a configuração interna das Animações Fluidas sem sair do NiceStudio."));
+                editMotion.Click += delegate { ShowMotionConfigDialog(mod); };
+                card.Controls.Add(editMotion);
+            }
+
             if (isGifMod)
             {
                 FlatButton editGifList = new FlatButton("Editar GIFs", ButtonKind.Secondary);
@@ -1188,7 +1219,7 @@ namespace StudioChroma
             int infoSize = Ui.S(24);
             HelpCircleButton info = new HelpCircleButton();
             info.Bounds = new Rectangle(cardW - infoSize - Ui.S(9), Ui.S(9), infoSize, infoSize);
-            _tip.SetToolTip(info, "Mais informações sobre " + mod.Name);
+            _tip.SetToolTip(info, Localization.Translate("Mais informações sobre ") + Localization.Translate(mod.Name));
             info.Click += delegate { ShowModInfo(mod); };
             card.Controls.Add(info);
             info.BringToFront();
@@ -1202,10 +1233,12 @@ namespace StudioChroma
             bool isGif = external && string.Equals(mod.RuntimeMode, "gif", StringComparison.OrdinalIgnoreCase);
             bool isOneko = external && string.Equals(mod.RuntimeMode, "oneko", StringComparison.OrdinalIgnoreCase);
             bool isGlass = IsGlassMod(mod);
+            bool isMotion = IsMotionMod(mod);
             string typeText = isGif ? "Aplicativo externo (player de GIFs)"
                 : (isOneko ? "Aplicativo externo (Oneko)"
                 : (isGlass ? "Aplicativo externo (Visual Vidro)"
-                : (external ? "Aplicativo externo" : "Plugin do Roblox Studio")));
+                : (isMotion ? "Aplicativo externo (Animações Fluidas)"
+                : (external ? "Aplicativo externo" : "Plugin do Roblox Studio"))));
 
             List<KeyValuePair<string, string>> rows = new List<KeyValuePair<string, string>>();
             rows.Add(new KeyValuePair<string, string>("Tipo", typeText));
@@ -1234,6 +1267,11 @@ namespace StudioChroma
             {
                 rows.Add(new KeyValuePair<string, string>("Configuração", Path.Combine(mod.Folder, mod.AssetFile)));
                 rows.Add(new KeyValuePair<string, string>("Efeito", "Viewport 3D nativo ampliado por baixo dos painéis translúcidos; o mapa é renderizado em tempo real, sem captura espelhada."));
+            }
+            else if (isMotion)
+            {
+                rows.Add(new KeyValuePair<string, string>("Configuração", Path.Combine(mod.Folder, mod.AssetFile)));
+                rows.Add(new KeyValuePair<string, string>("Efeito", "As abas e docks do Roblox Studio abrem e fecham com deslizamento e fade na direção da borda da tela; o layout é reorganizado por baixo da animação."));
             }
             else if (!string.IsNullOrWhiteSpace(mod.PluginFile))
             {
@@ -1264,7 +1302,17 @@ namespace StudioChroma
                   "5. O campo de visão é ampliado pelo viewport 3D nativo por trás dos painéis. Não há imagem duplicada, espelhada ou captura em baixa taxa de quadros.\n\n" +
                   "6. O viewport central e a interface normal do jogador permanecem sem a opacidade do vidro. Para restaurar o layout original, clique em Remover Mod."
                 : null;
-            using (ModInfoDialog dialog = new ModInfoDialog(mod.Name, description, rows, gifHowTo ?? glassHowTo))
+            string motionHowTo = isMotion
+                ? "1. Na aba Mods, localize Animações Fluidas e clique em Instalar Mod.\n\n" +
+                  "2. Abra ou feche abas e docks do Roblox Studio, como Workspace, Properties, Toolbox e Output. O painel afetado desliza e faz fade em direção à borda da tela: Workspace e painéis à direita deslizam para a direita, Toolbox desliza para a esquerda e Output desliza para baixo.\n\n" +
+                  "3. Ao fechar Workspace com Properties aberto, o painel de Workspace desliza para a direita enquanto o painel conectado permanece visível; ao fechar o último painel da coluna direita, a coluna inteira desliza para fora.\n\n" +
+                  "4. Clique em Configurar Mod para ajustar duração, distância, fade, deslizamento, abertura e fechamento dentro do NiceStudio.\n\n" +
+                  "5. Clique em Salvar. O auxiliar aplica a alteração automaticamente, sem reiniciar o Roblox Studio.\n\n" +
+                  "6. Para desativar, clique em Remover Mod. O layout e os estilos originais dos painéis são restaurados."
+                : null;
+            string howToText = gifHowTo ?? glassHowTo ?? motionHowTo;
+            string howToTitle = isMotion ? "Como usar as Animações Fluidas" : null;
+            using (ModInfoDialog dialog = new ModInfoDialog(mod.Name, description, rows, howToText, howToTitle))
                 dialog.ShowDialog(this);
         }
 
@@ -1279,6 +1327,7 @@ namespace StudioChroma
 
             int opacity = 88;
             bool blur = false;
+            bool invert = false;
             try
             {
                 foreach (string raw in File.ReadAllLines(configPath, Encoding.UTF8))
@@ -1292,6 +1341,8 @@ namespace StudioChroma
                     if (key.Equals("Opacidade", StringComparison.OrdinalIgnoreCase) &&
                         int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out number))
                         opacity = Math.Max(30, Math.Min(100, number));
+                    else if (key.Equals("InverterCores", StringComparison.OrdinalIgnoreCase))
+                        invert = value == "1";
                     else if (key.Equals("Desfoque", StringComparison.OrdinalIgnoreCase))
                         blur = value == "1" || value.Equals("true", StringComparison.OrdinalIgnoreCase) ||
                             value.Equals("sim", StringComparison.OrdinalIgnoreCase) || value.Equals("on", StringComparison.OrdinalIgnoreCase);
@@ -1315,7 +1366,7 @@ namespace StudioChroma
                 dialog.ForeColor = Ui.Text;
                 dialog.Font = Ui.F(9.5f);
                 dialog.AutoScaleMode = AutoScaleMode.None;
-                dialog.ClientSize = new Size(Ui.S(500), Ui.S(310));
+                dialog.ClientSize = new Size(Ui.S(500), Ui.S(336));
                 dialog.KeyPreview = true;
 
                 int pad = Ui.S(22);
@@ -1365,17 +1416,28 @@ namespace StudioChroma
                 blurCheck.Location = new Point(pad, Ui.S(202));
                 dialog.Controls.Add(blurCheck);
 
+                CheckBox invertCheck = new CheckBox();
+                invertCheck.Text = Localization.Translate("Inverter cores do reflexo");
+                invertCheck.Checked = invert;
+                invertCheck.AutoSize = true;
+                invertCheck.FlatStyle = FlatStyle.Flat;
+                invertCheck.BackColor = Ui.Panel;
+                invertCheck.ForeColor = Ui.Text;
+                invertCheck.Font = Ui.F(9.5f);
+                invertCheck.Location = new Point(pad, Ui.S(228));
+                dialog.Controls.Add(invertCheck);
+
                 Label note = MkLabel(Localization.Translate("As alterações são aplicadas automaticamente ao Roblox Studio aberto. O mapa usa o renderizador nativo, sem uma captura espelhada."), Ui.F(8.5f), Ui.TextMuted, Ui.Panel);
-                note.Bounds = new Rectangle(pad, Ui.S(232), contentW, Ui.S(30));
+                note.Bounds = new Rectangle(pad, Ui.S(258), contentW, Ui.S(30));
                 note.AutoEllipsis = true;
                 dialog.Controls.Add(note);
 
                 FlatButton save = new FlatButton(Localization.Translate("Salvar"), ButtonKind.Primary);
                 save.Font = Ui.F(9f, FontStyle.Bold);
-                save.Bounds = new Rectangle(dialog.ClientSize.Width - pad - Ui.S(112) * 2 - Ui.S(10), Ui.S(265), Ui.S(112), Ui.S(32));
+                save.Bounds = new Rectangle(dialog.ClientSize.Width - pad - Ui.S(112) * 2 - Ui.S(10), Ui.S(291), Ui.S(112), Ui.S(32));
                 FlatButton cancel = new FlatButton(Localization.Translate("Cancelar"), ButtonKind.Secondary);
                 cancel.Font = Ui.F(9f, FontStyle.Bold);
-                cancel.Bounds = new Rectangle(dialog.ClientSize.Width - pad - Ui.S(112), Ui.S(265), Ui.S(112), Ui.S(32));
+                cancel.Bounds = new Rectangle(dialog.ClientSize.Width - pad - Ui.S(112), Ui.S(291), Ui.S(112), Ui.S(32));
 
                 save.Click += delegate
                 {
@@ -1401,6 +1463,8 @@ namespace StudioChroma
                         }
                         if (!hasOpacity) lines.Add("Opacidade=" + opacitySlider.Value.ToString(CultureInfo.InvariantCulture));
                         if (!hasBlur) lines.Add("Desfoque=" + (blurCheck.Checked ? "1" : "0"));
+                        lines.RemoveAll(delegate(string x) { return (x ?? "").Trim().StartsWith("InverterCores=", StringComparison.OrdinalIgnoreCase); });
+                        lines.Add("InverterCores=" + (invertCheck.Checked ? "1" : "0"));
                         File.WriteAllLines(configPath, lines.ToArray(), new UTF8Encoding(false));
 
                         string runtimeConfig = ModRuntime.GetGlassConfigPath();
@@ -1427,6 +1491,164 @@ namespace StudioChroma
             }
         }
 
+        private void ShowMotionConfigDialog(ModEntry mod)
+        {
+            string configPath = string.IsNullOrWhiteSpace(mod.AssetFile) ? "" : Path.Combine(mod.Folder, mod.AssetFile);
+            if (string.IsNullOrWhiteSpace(configPath) || !File.Exists(configPath))
+            {
+                Warn(Localization.Translate("Não foi possível abrir a configuração das Animações Fluidas: ") + configPath);
+                return;
+            }
+            MotionRuntime.MotionConfig config = MotionRuntime.ReadConfig(configPath);
+
+            using (Form dialog = new Form())
+            {
+                dialog.Text = Localization.Translate("Configurar Animações Fluidas");
+                dialog.FormBorderStyle = FormBorderStyle.FixedDialog;
+                dialog.MaximizeBox = false;
+                dialog.MinimizeBox = false;
+                dialog.ShowInTaskbar = false;
+                dialog.StartPosition = FormStartPosition.CenterParent;
+                dialog.BackColor = Ui.Panel;
+                dialog.ForeColor = Ui.Text;
+                dialog.Font = Ui.F(9.5f);
+                dialog.AutoScaleMode = AutoScaleMode.None;
+                dialog.ClientSize = new Size(Ui.S(520), Ui.S(528));
+                dialog.KeyPreview = true;
+
+                int pad = Ui.S(22);
+                int contentW = dialog.ClientSize.Width - pad * 2;
+                Label title = MkLabel(Localization.Translate("Animações Fluidas"), Ui.F(15f, FontStyle.Bold), Ui.Text, Ui.Panel);
+                title.Bounds = new Rectangle(pad, Ui.S(18), contentW, Ui.S(30));
+                dialog.Controls.Add(title);
+                Label description = MkLabel(Localization.Translate("Ajuste como as abas e docks do Roblox Studio abrem e fecham."), Ui.F(9.5f), Ui.TextMuted, Ui.Panel);
+                description.Bounds = new Rectangle(pad, Ui.S(52), contentW, Ui.S(40));
+                dialog.Controls.Add(description);
+
+                Func<string, int, int, int, int, string, TrackBar> addSlider = delegate(string text, int y, int min, int max, int value, string unit)
+                {
+                    Label name = MkLabel(Localization.Translate(text), Ui.F(9.5f, FontStyle.Bold), Ui.Text, Ui.Panel);
+                    name.Bounds = new Rectangle(pad, y, contentW - Ui.S(100), Ui.S(24));
+                    dialog.Controls.Add(name);
+                    Label shown = MkLabel(value + unit, Ui.F(11f, FontStyle.Bold), Ui.Accent, Ui.Panel);
+                    shown.Bounds = new Rectangle(dialog.ClientSize.Width - pad - Ui.S(96), y, Ui.S(96), Ui.S(24));
+                    shown.TextAlign = ContentAlignment.MiddleRight;
+                    dialog.Controls.Add(shown);
+                    TrackBar bar = new TrackBar();
+                    bar.Minimum = min;
+                    bar.Maximum = max;
+                    bar.Value = value;
+                    bar.TickFrequency = (max - min) / 10;
+                    bar.SmallChange = unit == "%" ? 5 : 10;
+                    bar.LargeChange = unit == "%" ? 10 : 100;
+                    bar.BackColor = Ui.Panel;
+                    bar.Bounds = new Rectangle(pad - Ui.S(5), y + Ui.S(26), contentW + Ui.S(10), Ui.S(45));
+                    bar.ValueChanged += delegate { shown.Text = bar.Value + unit; };
+                    dialog.Controls.Add(bar);
+                    return bar;
+                };
+                TrackBar duration = addSlider("Duração da animação", Ui.S(98), 60, 1500, config.DurationMs, " ms");
+                TrackBar distance = addSlider("Distância do deslizamento", Ui.S(176), 0, 150, config.DistancePercent, "%");
+
+                Func<string, int, bool, CheckBox> addCheck = delegate(string text, int y, bool value)
+                {
+                    CheckBox box = new CheckBox();
+                    box.Text = Localization.Translate(text);
+                    box.Checked = value;
+                    box.FlatStyle = FlatStyle.Flat;
+                    box.BackColor = Ui.Panel;
+                    box.ForeColor = Ui.Text;
+                    box.Font = Ui.F(9.5f);
+                    box.Bounds = new Rectangle(pad, y, contentW, Ui.S(26));
+                    dialog.Controls.Add(box);
+                    return box;
+                };
+                CheckBox fade = addCheck("Desvanecer (fade de opacidade)", Ui.S(258), config.Fade);
+                CheckBox slide = addCheck("Deslizamento direcional", Ui.S(286), config.Slide);
+                CheckBox open = addCheck("Animar abertura dos painéis", Ui.S(314), config.AnimateOpen);
+                CheckBox close = addCheck("Animar fechamento dos painéis", Ui.S(342), config.AnimateClose);
+                CheckBox tabs = addCheck("Animar a lista de scripts abertos", Ui.S(370), config.AnimateScriptTabs);
+                distance.Enabled = slide.Checked;
+                slide.CheckedChanged += delegate { distance.Enabled = slide.Checked; };
+
+                Label note = MkLabel(Localization.Translate("As alterações são aplicadas ao Roblox Studio aberto assim que você salvar."), Ui.F(8.5f), Ui.TextMuted, Ui.Panel);
+                note.Bounds = new Rectangle(pad, Ui.S(406), contentW, Ui.S(46));
+                dialog.Controls.Add(note);
+
+                FlatButton reset = new FlatButton(Localization.Translate("Restaurar padrão"), ButtonKind.Secondary);
+                reset.Font = Ui.F(9f, FontStyle.Bold);
+                reset.Bounds = new Rectangle(pad, Ui.S(474), Ui.S(180), Ui.S(32));
+                FlatButton save = new FlatButton(Localization.Translate("Salvar"), ButtonKind.Primary);
+                save.Font = Ui.F(9f, FontStyle.Bold);
+                save.Bounds = new Rectangle(dialog.ClientSize.Width - pad - Ui.S(234), Ui.S(474), Ui.S(112), Ui.S(32));
+                FlatButton cancel = new FlatButton(Localization.Translate("Cancelar"), ButtonKind.Secondary);
+                cancel.Font = Ui.F(9f, FontStyle.Bold);
+                cancel.Bounds = new Rectangle(dialog.ClientSize.Width - pad - Ui.S(112), Ui.S(474), Ui.S(112), Ui.S(32));
+
+                reset.Click += delegate
+                {
+                    MotionRuntime.MotionConfig defaults = new MotionRuntime.MotionConfig();
+                    duration.Value = defaults.DurationMs;
+                    distance.Value = defaults.DistancePercent;
+                    fade.Checked = slide.Checked = open.Checked = close.Checked = true;
+                    tabs.Checked = defaults.AnimateScriptTabs;
+                };
+                save.Click += delegate
+                {
+                    try
+                    {
+                        SaveMotionConfig(configPath, new string[,] {
+                            { "DuracaoMs", "DurationMs", duration.Value.ToString(CultureInfo.InvariantCulture) },
+                            { "DistanciaPercent", "DistancePercent", distance.Value.ToString(CultureInfo.InvariantCulture) },
+                            { "Desvanecer", "Fade", fade.Checked ? "1" : "0" },
+                            { "Deslizar", "Slide", slide.Checked ? "1" : "0" },
+                            { "AnimarAbertura", "AnimateOpen", open.Checked ? "1" : "0" },
+                            { "AnimarFechamento", "AnimateClose", close.Checked ? "1" : "0" },
+                            { "AnimarAbasScripts", "AnimateScriptTabs", tabs.Checked ? "1" : "0" } });
+                        dialog.DialogResult = DialogResult.OK;
+                    }
+                    catch (Exception ex)
+                    {
+                        Warn(Localization.Translate("Não foi possível salvar a configuração das Animações Fluidas: ") + ex.Message);
+                    }
+                };
+                cancel.Click += delegate { dialog.Close(); };
+                dialog.Controls.Add(reset);
+                dialog.Controls.Add(save);
+                dialog.Controls.Add(cancel);
+                dialog.KeyDown += delegate(object sender, KeyEventArgs e)
+                {
+                    if (e.KeyCode == Keys.Escape) { dialog.Close(); e.Handled = true; }
+                };
+                dialog.ShowDialog(this);
+            }
+        }
+
+        // Atualiza as chaves no arquivo preservando os comentarios.
+        private static void SaveMotionConfig(string configPath, string[,] values)
+        {
+            List<string> lines = new List<string>(File.ReadAllLines(configPath, Encoding.UTF8));
+            for (int k = 0; k < values.GetLength(0); k++)
+            {
+                string entry = values[k, 0] + "=" + values[k, 2];
+                bool written = false;
+                for (int i = 0; i < lines.Count; i++)
+                {
+                    int split = lines[i].IndexOf('=');
+                    if (split <= 0) continue;
+                    string key = lines[i].Substring(0, split).Trim();
+                    if (!key.Equals(values[k, 0], StringComparison.OrdinalIgnoreCase) &&
+                        !key.Equals(values[k, 1], StringComparison.OrdinalIgnoreCase)) continue;
+                    lines[i] = entry;
+                    written = true;
+                }
+                if (!written) lines.Add(entry);
+            }
+            File.WriteAllLines(configPath, lines.ToArray(), new UTF8Encoding(false));
+            string installed = Path.Combine(ModRuntime.GetRuntimeDirectory("Motion"), "animacoes.ini");
+            if (File.Exists(installed)) File.Copy(configPath, installed, true);
+        }
+
         private void InstallMod(ModEntry mod)
         {
             try
@@ -1447,6 +1669,23 @@ namespace StudioChroma
                             "\n\nA transparência será inicializada somente quando o Roblox Studio for aberto novamente. Se ele já estiver aberto, feche todas as janelas e inicie-o de novo para ativar o Visual Vidro." +
                             "\n\nO layout ficará transparente e revelará o conteúdo atrás dos painéis, sem redimensionar o viewport 3D." +
                             "\n\nClique em Configurar Mod para ajustar a opacidade e o desfoque dentro do NiceStudio.");
+                    }
+                    else if (IsMotionMod(mod))
+                    {
+                        try
+                        {
+                            ModRuntime.InstallMotion(Path.Combine(mod.Folder, mod.AssetFile));
+                        }
+                        catch (Exception ex)
+                        {
+                            Warn(Localization.Translate("Não foi possível instalar as Animações Fluidas: ") + ex.Message);
+                            return;
+                        }
+                        RefreshModsList();
+                        Info(Localization.Translate("Mod instalado: ") + Localization.Translate(mod.Name) +
+                            "\n\n" + Localization.Translate("As Animações Fluidas são ativadas automaticamente para as janelas do Roblox Studio abertas e nas próximas sessões.") +
+                            "\n\n" + Localization.Translate("Abra ou feche abas e docks como Workspace, Properties, Toolbox e Output para ver cada painel deslizar e aparecer ou desaparecer suavemente.") +
+                            "\n\n" + Localization.Translate("Use Configurar Mod para ajustar duração, distância, fade e deslizamento dentro do NiceStudio."));
                     }
                     else
                     {
@@ -1483,12 +1722,23 @@ namespace StudioChroma
             {
                 if (string.Equals(mod.Type, "ExternalApp", StringComparison.OrdinalIgnoreCase))
                 {
-                    string runtime = mod.RuntimeMode == "oneko" ? "Oneko" : (IsGlassRuntime(mod.RuntimeMode) ? "Glass" : "Gif");
+                    string runtime = mod.RuntimeMode == "oneko"
+                        ? "Oneko"
+                        : (IsGlassRuntime(mod.RuntimeMode) ? "Glass" : (IsMotionRuntime(mod.RuntimeMode) ? "Motion" : "Gif"));
                     ModRuntime.Uninstall(runtime);
                     RefreshModsList();
-                    Info(IsGlassMod(mod)
-                        ? "Mod removido: " + mod.Name + "\n\nO layout nativo do Roblox Studio e os estilos originais dos painéis foram restaurados. O Visual Vidro não será mais aplicado nas próximas sessões."
-                        : "Mod removido: " + mod.Name + "\n\nO aplicativo externo será encerrado pelo monitor e não será iniciado nas próximas sessões.");
+                    if (IsMotionMod(mod))
+                    {
+                        Info(Localization.Translate("Mod removido: ") + Localization.Translate(mod.Name) +
+                            "\n\n" + Localization.Translate("As animações foram desativadas e qualquer painel temporariamente ocultado foi restaurado. As Animações Fluidas não serão aplicadas nas próximas sessões."));
+
+                    }
+                    else
+                    {
+                        Info(IsGlassMod(mod)
+                            ? "Mod removido: " + mod.Name + "\n\nO layout nativo do Roblox Studio e os estilos originais dos painéis foram restaurados. O Visual Vidro não será mais aplicado nas próximas sessões."
+                            : "Mod removido: " + mod.Name + "\n\nO aplicativo externo será encerrado pelo monitor e não será iniciado nas próximas sessões.");
+                    }
                     return;
                 }
 
@@ -3543,8 +3793,9 @@ namespace StudioChroma
             }
             string family = SelectedFontFamily() ?? _profile.FontFamily ?? "Times New Roman";
             string style = FontStyles.IsValid(_profile.FontStyle) ? _profile.FontStyle : FontStyles.Regular;
-            string preview = FontManager.ResolveFontFile(family, style);
-            if (preview == null)
+            bool isDefault = FontManager.IsDefaultFamily(family);
+            string preview = isDefault ? null : FontManager.ResolveFontFile(family, style);
+            if (!isDefault && preview == null)
             {
                 DialogResult installChoice = MessageBox.Show(this,
                     "A fonte selecionada não está presente no seu sistema operacional.\n\nInstale a fonte no seu sistema operacional e selecione-a para que o NiceStudio a utilize.",
@@ -3568,13 +3819,26 @@ namespace StudioChroma
                 }
                 return;
             }
-            DialogResult confirm = MessageBox.Show(this,
-                "Aplicar a fonte \"" + family + "\" (" + style + ") ao Roblox Studio?\n\n" +
-                "• As fontes Builder/Fira do Studio (interface e editor de scripts) serão substituídas por essa fonte.\n" +
-                "• As preferências de fonte (QFont) do GlobalSettings_13.xml também serão atualizadas.\n" +
-                "• Os arquivos originais ficam guardados em %LOCALAPPDATA%\\StudioChroma\\fonts-backup e podem ser restaurados.\n\n" +
-                "Arquivo usado: " + Path.GetFileName(preview) + "\n\nContinuar?",
-                "NiceStudio — Fontes", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            DialogResult confirm;
+            if (isDefault)
+            {
+                confirm = MessageBox.Show(this,
+                    "Aplicar a fonte padrão do Roblox Studio?\n\n" +
+                    "• Os arquivos originais de fonte (Builder/Fira) serão restaurados para o padrão do Roblox Studio.\n" +
+                    "• As preferências de fonte (QFont) voltam para Fira Mono, como no Studio original.\n" +
+                    "• Outras configurações do GlobalSettings_13.xml são preservadas.\n\nContinuar?",
+                    "NiceStudio — Fontes", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            }
+            else
+            {
+                confirm = MessageBox.Show(this,
+                    "Aplicar a fonte \"" + family + "\" (" + style + ") ao Roblox Studio?\n\n" +
+                    "• As fontes Builder/Fira do Studio (interface e editor de scripts) serão substituídas por essa fonte.\n" +
+                    "• As preferências de fonte (QFont) do GlobalSettings_13.xml também serão atualizadas.\n" +
+                    "• Os arquivos originais ficam guardados em %LOCALAPPDATA%\\StudioChroma\\fonts-backup e podem ser restaurados.\n\n" +
+                    "Arquivo usado: " + Path.GetFileName(preview) + "\n\nContinuar?",
+                    "NiceStudio — Fontes", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            }
             if (confirm != DialogResult.Yes) return;
 
             _profile.FontFamily = family;
@@ -3614,7 +3878,7 @@ namespace StudioChroma
                 return;
             }
             DialogResult confirm = MessageBox.Show(this,
-                "Restaurar as fontes originais do Roblox Studio?\n\nOs arquivos de fonte guardados no backup do NiceStudio e o GlobalSettings_13.xml original serão recuperados. Suas preferências de fonte na aba Fontes são mantidas.",
+                "Restaurar a fonte padrão do Roblox Studio?\n\nOs arquivos de fonte originais (Builder/Fira) e as preferências QFont voltam ao padrão do Roblox Studio (Fira Mono), mesmo depois de uma atualização do Studio. As demais configurações do GlobalSettings_13.xml e suas preferências na aba Fontes são mantidas.",
                 "NiceStudio — Fontes", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (confirm != DialogResult.Yes) return;
             FontApplyResult res = await RunBusy("Restaurando fontes originais do Roblox Studio…", delegate

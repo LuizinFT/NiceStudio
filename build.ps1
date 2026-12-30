@@ -38,6 +38,9 @@ $refs = @(
     "System.IO.Compression.dll", "System.IO.Compression.FileSystem.dll", "System.Xml.dll"
 ) | ForEach-Object { "/r:$_" }
 
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, WindowsBase
+$refs += @([System.Windows.Automation.AutomationElement], [System.Windows.Automation.ControlType], [System.Windows.Rect]) | ForEach-Object { "/r:$($_.Assembly.Location)" }
+
 $argsList = @(
     "/nologo", "/target:winexe", "/main:StudioChroma.Program", "/optimize+", "/platform:anycpu",
     "/out:$out",

@@ -1100,7 +1100,7 @@ namespace StudioChroma
             Ui.FillRound(g, sel ? Ui.Mix(Ui.Accent, Ui.Card, 0.55) : Ui.Mix(Ui.PanelAlt, Ui.CardHover, hp * 0.50), r, Ui.S(6));
             if (sel) Ui.DrawRound(g, Ui.Accent, r, Ui.S(6), Ui.Sf(1.4f));
             Font f;
-            try { f = Ui.RawF(14f, FontStyle.Regular, family); }
+            try { f = FontManager.CreatePreviewFont(family, FontStyles.Regular, 14f, FontStyle.Regular); }
             catch { f = Ui.RawF(14f, FontStyle.Regular); }
             Rectangle tr = new Rectangle(r.X + Ui.S(10), r.Y, r.Width - Ui.S(16), r.Height);
             Ui.Txt(g, family, f, tr, sel ? Color.White : Ui.Text, Ui.LeftMid);
@@ -1142,9 +1142,8 @@ namespace StudioChroma
 
         private Font Make(float px, FontStyle extra)
         {
-            FontStyle fs = FontStyles.ToFontStyle(Style) | extra;
-            try { return Ui.RawF(px, fs, Family); }
-            catch { return Ui.RawF(px, fs); }
+            try { return FontManager.CreatePreviewFont(Family, Style, px, extra); }
+            catch { return Ui.RawF(px, FontStyles.ToFontStyle(Style) | extra); }
         }
 
         protected override void OnPaint(PaintEventArgs e)

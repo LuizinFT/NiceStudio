@@ -63,6 +63,26 @@ namespace StudioChroma
     {
         private const string BackupFolder = "fonts-backup";
         private const string GlobalSettingsFile = "GlobalSettings_13.xml";
+        private const string DefaultFamilyName = "Fonte default";
+
+        // Valores originais das preferências QFont do Roblox Studio (CommandBar, editor e saída).
+        // São usados como base quando o backup da versão atual não existe (por exemplo, após o
+        // Studio atualizar) e garantem que "Restaurar fontes originais" sempre volte ao padrão.
+        private static readonly Dictionary<string, string> StockQFonts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "CommandBarFont", "Fira Mono,10,-1,5,50,0,0,0,0,0" },
+            { "Font", "Fira Mono,14,-1,5,50,0,0,0,0,0" },
+            { "Output Font", "Fira Mono,10,-1,5,50,0,0,0,0,0" }
+        };
+
+        private static PrivateFontCollection _builderPreviewCollection;
+        private static FontFamily _builderPreviewFamily;
+        private static readonly Dictionary<string, Font> BuilderPreviewFonts = new Dictionary<string, Font>();
+
+        public static bool IsDefaultFamily(string family)
+        {
+            return string.Equals((family ?? "").Trim(), DefaultFamilyName, StringComparison.OrdinalIgnoreCase);
+        }
 
         private sealed class FontEntry
         {
@@ -329,7 +349,7 @@ namespace StudioChroma
         {
             family = (family ?? "").Trim();
             if (family.Length == 0) return null;
-            if (string.Equals(family, "Fonte default", StringComparison.OrdinalIgnoreCase))
+            if (IsDefaultFamily(family))
             {
                 StudioInfo defaultStudio = StudioLocator.Find();
                 if (defaultStudio != null)
@@ -387,6 +407,52 @@ namespace StudioChroma
             return null;
         }
 
+        /// <summary>Cria a fonte usada na lista/prévia da aba Fontes. Para "Fonte default" carrega o
+        /// Builder Sans real que acompanha o Roblox Studio, em vez de deixar o Windows substituí-lo.</summary>
+        public static Font CreatePreviewFont(string family, string style, float px, FontStyle extra)
+        {
+            FontStyle fs = FontStyles.ToFontStyle(FontStyles.IsValid(style) ? style : FontStyles.Regular) | extra;
+            if (!IsDefaultFamily(family)) return Ui.RawF(px, fs, family);
+            try
+            {
+                EnsureBuilderPreviewFamily();
+                if (_builderPreviewFamily != null)
+                {
+                    string key = px.ToString("0.##", CultureInfo.InvariantCulture) + "|" + ((int)fs).ToString(CultureInfo.InvariantCulture);
+                    Font cached;
+                    if (BuilderPreviewFonts.TryGetValue(key, out cached)) return cached;
+                    Font built = new Font(_builderPreviewFamily, px * 0.75f * Ui.Scale, fs, GraphicsUnit.Point);
+                    BuilderPreviewFonts[key] = built;
+                    return built;
+                }
+            }
+            catch { }
+            return Ui.RawF(px, fs, "Segoe UI");
+        }
+
+        private static void EnsureBuilderPreviewFamily()
+        {
+            if (_builderPreviewFamily != null || _builderPreviewCollection != null) return;
+            StudioInfo studio = StudioLocator.Find();
+            if (studio == null || string.IsNullOrEmpty(studio.ExePath)) return;
+            string studioFonts = Path.Combine(Path.GetDirectoryName(studio.ExePath), "StudioFonts");
+            if (!Directory.Exists(studioFonts)) return;
+            PrivateFontCollection collection = new PrivateFontCollection();
+            string[] names = { "BuilderSans-Regular.otf", "BuilderSans-Bold.otf", "BuilderSans-Italic.otf", "BuilderSans-BoldItalic.otf" };
+            foreach (string name in names)
+            {
+                string file = Path.Combine(studioFonts, name);
+                if (!File.Exists(file)) continue;
+                try { collection.AddFontFile(file); } catch { }
+            }
+            if (collection.Families == null || collection.Families.Length == 0) { try { collection.Dispose(); } catch { } return; }
+            FontFamily chosen = collection.Families[0];
+            foreach (FontFamily ff in collection.Families)
+                if (string.Equals(ff.Name, "Builder Sans", StringComparison.OrdinalIgnoreCase)) { chosen = ff; break; }
+            _builderPreviewCollection = collection;
+            _builderPreviewFamily = chosen;
+        }
+
         // ------------------------------------------------------------------ aplicação / restauração
 
         private static readonly string[] TargetPrefixes = { "BuilderSans-", "BuilderMono-", "BuilderExtended-", "FiraMono-" };
@@ -431,7 +497,173 @@ namespace StudioChroma
 
         private static string BackupDirFor(StudioInfo studio)
         {
-            return Path.Combine(Path.Combine(AppPaths.LocalDir, BackupFolder), studio.VersionFolder ?? "unknown");
+            return Path.Combine(BackupRootDir(), studio.VersionFolder ?? "unknown");
+        }
+
+        private static string BackupRootDir()
+        {
+            return Path.Combine(AppPaths.LocalDir, BackupFolder);
+        }
+
+        private static List<string> BackupDirectories(StudioInfo studio)
+        {
+            List<string> dirs = new List<string>();
+            string current = BackupDirFor(studio);
+            if (Directory.Exists(current)) dirs.Add(current);
+            try
+            {
+                if (Directory.Exists(BackupRootDir()))
+                {
+                    DirectoryInfo[] infos = new DirectoryInfo(BackupRootDir()).GetDirectories();
+                    Array.Sort(infos, delegate(DirectoryInfo a, DirectoryInfo b) { return b.LastWriteTimeUtc.CompareTo(a.LastWriteTimeUtc); });
+                    foreach (DirectoryInfo di in infos)
+                        if (!string.Equals(di.FullName, current, StringComparison.OrdinalIgnoreCase)) dirs.Add(di.FullName);
+                }
+            }
+            catch { }
+            return dirs;
+        }
+
+        private static bool TryFindBackupCopy(StudioInfo studio, string relative, out string backupFile)
+        {
+            backupFile = null;
+            string rel = (relative ?? "").Replace('\\', '/').TrimStart('/');
+            if (rel.Length == 0) return false;
+            foreach (string dir in BackupDirectories(studio))
+            {
+                string candidate = Path.Combine(dir, rel.Replace('/', Path.DirectorySeparatorChar));
+                if (File.Exists(candidate)) { backupFile = candidate; return true; }
+            }
+            return false;
+        }
+
+        private static Dictionary<string, string> ParseQFonts(string xml)
+        {
+            Dictionary<string, string> map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (string.IsNullOrEmpty(xml)) return map;
+            foreach (Match m in Regex.Matches(xml, "<QFont\\s+name=\"(?<name>[^\"]+)\">(?<value>[^<]*)</QFont>", RegexOptions.IgnoreCase))
+            {
+                string name = m.Groups["name"].Value;
+                if (!map.ContainsKey(name)) map[name] = m.Groups["value"].Value;
+            }
+            return map;
+        }
+
+        private static bool LooksLikeStockQFonts(Dictionary<string, string> values)
+        {
+            if (values == null || values.Count == 0) return false;
+            bool compared = false;
+            foreach (KeyValuePair<string, string> kv in StockQFonts)
+            {
+                string value;
+                if (!values.TryGetValue(kv.Key, out value)) continue;
+                compared = true;
+                if (!string.Equals(value, kv.Value, StringComparison.OrdinalIgnoreCase)) return false;
+            }
+            return compared;
+        }
+
+        /// <summary>Valores QFont originais: usa o padrão conhecido do Studio e completa nomes
+        /// desconhecidos com backups que ainda estejam no padrão.</summary>
+        private static Dictionary<string, string> CollectQFontDefaults(StudioInfo studio)
+        {
+            Dictionary<string, string> defaults = new Dictionary<string, string>(StockQFonts, StringComparer.OrdinalIgnoreCase);
+            foreach (string dir in BackupDirectories(studio))
+            {
+                try
+                {
+                    string file = Path.Combine(dir, GlobalSettingsFile);
+                    if (!File.Exists(file)) continue;
+                    Dictionary<string, string> parsed = ParseQFonts(File.ReadAllText(file, Encoding.UTF8));
+                    if (!LooksLikeStockQFonts(parsed)) continue;
+                    foreach (KeyValuePair<string, string> kv in parsed)
+                        if (!defaults.ContainsKey(kv.Key)) defaults[kv.Key] = kv.Value;
+                }
+                catch { }
+            }
+            return defaults;
+        }
+
+        private static bool RestoreQFonts(StudioInfo studio, out bool globalExists)
+        {
+            globalExists = false;
+            string globalPath = GlobalSettingsPath();
+            if (!File.Exists(globalPath)) return false;
+            globalExists = true;
+            Dictionary<string, string> defaults = CollectQFontDefaults(studio);
+            string xml = File.ReadAllText(globalPath, Encoding.UTF8);
+            string updated = Regex.Replace(xml, "(?<prefix><QFont\\s+name=\"(?<name>[^\"]+)\">)(?<value>[^<]*)(?<suffix></QFont>)",
+                delegate(Match m)
+                {
+                    string value;
+                    if (!defaults.TryGetValue(m.Groups["name"].Value, out value))
+                    {
+                        string current = m.Groups["value"].Value ?? "";
+                        int comma = current.IndexOf(',');
+                        value = "Fira Mono" + (comma >= 0 ? current.Substring(comma) : ",14,-1,5,50,0,0,0,0,0");
+                    }
+                    return m.Groups["prefix"].Value + value + m.Groups["suffix"].Value;
+                }, RegexOptions.IgnoreCase);
+            if (!string.Equals(updated, xml, StringComparison.Ordinal))
+            {
+                try { File.SetAttributes(globalPath, FileAttributes.Normal); } catch { }
+                File.WriteAllText(globalPath, updated, new UTF8Encoding(false));
+                return true;
+            }
+            return false;
+        }
+
+        private static bool HasCustomQFonts(StudioInfo studio)
+        {
+            try
+            {
+                string globalPath = GlobalSettingsPath();
+                if (!File.Exists(globalPath)) return false;
+                Dictionary<string, string> current = ParseQFonts(File.ReadAllText(globalPath, Encoding.UTF8));
+                if (current.Count == 0) return false;
+                Dictionary<string, string> defaults = CollectQFontDefaults(studio);
+                foreach (KeyValuePair<string, string> kv in current)
+                {
+                    string expected;
+                    if (defaults.TryGetValue(kv.Key, out expected) && !string.Equals(kv.Value, expected, StringComparison.OrdinalIgnoreCase)) return true;
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        private static bool BytesEqual(byte[] a, byte[] b)
+        {
+            if (ReferenceEquals(a, b)) return true;
+            if (a == null || b == null || a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) return false;
+            return true;
+        }
+
+        /// <summary>Copia o original para o destino somente quando o conteúdo é diferente.
+        /// Retorna false se o caminho relativo tentar sair da pasta da versão.</summary>
+        private static bool RestoreTargetFile(string versionDir, string sourceFile, string relative, out bool copied)
+        {
+            copied = false;
+            string rel = (relative ?? "").Replace('\\', '/').TrimStart('/');
+            if (rel.Length == 0) return false;
+            string root = Path.GetFullPath(versionDir);
+            string target = Path.GetFullPath(Path.Combine(root, rel.Replace('/', Path.DirectorySeparatorChar)));
+            if (!target.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return false;
+            byte[] sourceBytes = File.ReadAllBytes(sourceFile);
+            if (File.Exists(target))
+            {
+                try
+                {
+                    if (BytesEqual(File.ReadAllBytes(target), sourceBytes)) return true;
+                }
+                catch { }
+            }
+            Directory.CreateDirectory(Path.GetDirectoryName(target));
+            try { if (File.Exists(target)) File.SetAttributes(target, FileAttributes.Normal); } catch { }
+            File.WriteAllBytes(target, sourceBytes);
+            copied = true;
+            return true;
         }
 
         private static string GlobalSettingsPath()
@@ -468,6 +700,14 @@ namespace StudioChroma
             {
                 r.Message = "Escolha uma fonte na lista.";
                 return r;
+            }
+            if (IsDefaultFamily(family))
+            {
+                FontApplyResult restored = Restore(studio);
+                if (restored.Ok)
+                    restored.Message = "Fonte padrão do Roblox Studio aplicada.\n\n" + restored.Message +
+                        "\n\nAbra o Roblox Studio para ver o resultado.";
+                return restored;
             }
             style = FontStyles.IsValid(style) ? style : FontStyles.Regular;
             string fontFile = ResolveFontFile(family, style);
@@ -520,7 +760,13 @@ namespace StudioChroma
                     if (!File.Exists(backupFile))
                     {
                         Directory.CreateDirectory(Path.GetDirectoryName(backupFile));
-                        File.Copy(t.FullPath, backupFile, true);
+                        // Se o Studio atualizou de versão, aproveita o original íntegro guardado
+                        // para outra versão antes de copiar o arquivo atual.
+                        string pristine;
+                        if (TryFindBackupCopy(studio, t.Relative, out pristine))
+                            File.Copy(pristine, backupFile, true);
+                        else
+                            File.Copy(t.FullPath, backupFile, true);
                     }
                     if (!recorded.Contains(t.Relative)) recorded.Add(t.Relative);
                     try
@@ -544,7 +790,7 @@ namespace StudioChroma
                     }
                     globalRecorded = true;
                     string xml = File.ReadAllText(globalPath, Encoding.UTF8);
-                    string qFontFamily = string.Equals(family, "Fonte default", StringComparison.OrdinalIgnoreCase) ? "Builder Sans" : family;
+                    Dictionary<string, string> qFontDefaults = CollectQFontDefaults(studio);
                     string updated = Regex.Replace(xml, "(<QFont\\s+name=\"[^\"]+\">)([^<]*)(</QFont>)",
                         delegate(Match m)
                         {
@@ -552,15 +798,24 @@ namespace StudioChroma
                             int comma = value.IndexOf(',');
                             string rest = comma >= 0 ? value.Substring(comma) : "";
                             string oldFamily = comma >= 0 ? value.Substring(0, comma) : value;
-                            if (string.Equals(oldFamily, qFontFamily, StringComparison.Ordinal)) return m.Value;
-                            return m.Groups[1].Value + qFontFamily + rest + m.Groups[3].Value;
+                            if (string.Equals(oldFamily, family, StringComparison.Ordinal)) return m.Value;
+                            return m.Groups[1].Value + family + rest + m.Groups[3].Value;
                         }, RegexOptions.IgnoreCase);
                     int scale = Math.Max(75, Math.Min(150, scalePercent));
                     updated = Regex.Replace(updated, "(<QFont\\s+name=\"[^\"]+\">[^,]*,)([0-9]+)(,)", delegate(Match m)
                     {
                         int pointSize;
                         if (!int.TryParse(m.Groups[2].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out pointSize) || pointSize <= 0) return m.Value;
-                        int scaled = Math.Max(6, Math.Min(48, (int)Math.Round(pointSize * scale / 100.0)));
+                        // Escala sempre a partir do tamanho original, sem acumular.
+                        string name = Regex.Match(m.Groups[1].Value, "name=\"([^\"]+)\"").Groups[1].Value;
+                        string originalValue;
+                        if (qFontDefaults.TryGetValue(name, out originalValue))
+                        {
+                            Match original = Regex.Match(originalValue, "^[^,]*,([0-9]+),");
+                            int size;
+                            if (original.Success && int.TryParse(original.Groups[1].Value, out size) && size > 0) pointSize = size;
+                        }
+                        int scaled = Math.Max(8, Math.Min(48, (int)Math.Round(pointSize * scale / 100.0)));
                         return m.Groups[1].Value + scaled.ToString(CultureInfo.InvariantCulture) + m.Groups[3].Value;
                     }, RegexOptions.IgnoreCase);
                     if (!string.Equals(updated, xml, StringComparison.Ordinal))
@@ -597,7 +852,9 @@ namespace StudioChroma
             return r;
         }
 
-        /// <summary>Restaura os arquivos de fonte originais e o GlobalSettings_13.xml do backup.</summary>
+        /// <summary>Restaura os arquivos de fonte originais e devolve os QFont ao padrão do
+        /// Roblox Studio. Funciona mesmo após uma atualização do Studio ou sem manifesto para a
+        /// versão atual, aproveitando os originais íntegros guardados em qualquer backup.</summary>
         public static FontApplyResult Restore(StudioInfo studio)
         {
             FontApplyResult r = new FontApplyResult();
@@ -611,52 +868,74 @@ namespace StudioChroma
                 r.Message = "O Roblox Studio está aberto.\n\nFeche o Studio e tente restaurar as fontes novamente.";
                 return r;
             }
+            string versionDir = Path.GetDirectoryName(studio.ExePath);
             string backupDir = BackupDirFor(studio);
             string manifestPath = Path.Combine(backupDir, "manifest.json");
-            if (!File.Exists(manifestPath))
-            {
-                r.Message = "Não há backup de fontes deste NiceStudio para a versão atual do Roblox Studio.";
-                return r;
-            }
             try
             {
-                JNode manifest = JNode.Parse(File.ReadAllText(manifestPath, Encoding.UTF8));
-                if (manifest == null) throw new InvalidDataException("Manifesto de backup inválido.");
-                string versionDir = Path.GetDirectoryName(studio.ExePath);
-                int restored = 0;
-                JNode files = manifest.Get("Files");
-                if (files != null && files.Kind == JKind.Array && files.Items != null)
+                HashSet<string> rels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (TargetFile t in FindTargets(versionDir)) rels.Add(t.Relative);
+
+                if (File.Exists(manifestPath))
                 {
-                    foreach (JNode item in files.Items)
+                    JNode manifest = JNode.Parse(File.ReadAllText(manifestPath, Encoding.UTF8));
+                    JNode files = manifest != null ? manifest.Get("Files") : null;
+                    if (files != null && files.Kind == JKind.Array && files.Items != null)
                     {
-                        if (item == null || item.Kind != JKind.String || string.IsNullOrEmpty(item.Str)) continue;
-                        string rel = item.Str.Replace('/', Path.DirectorySeparatorChar);
-                        string backupFile = Path.Combine(backupDir, rel);
-                        string target = Path.Combine(versionDir, rel);
-                        if (!File.Exists(backupFile)) continue;
-                        Directory.CreateDirectory(Path.GetDirectoryName(target));
-                        try { File.SetAttributes(target, FileAttributes.Normal); } catch { }
-                        File.Copy(backupFile, target, true);
-                        restored++;
+                        foreach (JNode item in files.Items)
+                            if (item != null && item.Kind == JKind.String && !string.IsNullOrEmpty(item.Str))
+                                rels.Add(item.Str.Replace('\\', '/').TrimStart('/'));
                     }
                 }
-                JNode gs = manifest.Get("GlobalSettings");
-                bool globalRestored = false;
-                if (gs != null && gs.Kind == JKind.Bool && gs.BoolValue)
+                if (Directory.Exists(backupDir))
                 {
-                    string backupGlobal = BackupGlobalSettingsPath(studio);
-                    string globalPath = GlobalSettingsPath();
-                    if (File.Exists(backupGlobal))
+                    try
                     {
-                        try { if (File.Exists(globalPath)) File.SetAttributes(globalPath, FileAttributes.Normal); } catch { }
-                        File.Copy(backupGlobal, globalPath, true);
-                        globalRestored = true;
+                        foreach (string file in Directory.GetFiles(backupDir, "*", SearchOption.AllDirectories))
+                        {
+                            string ext = Path.GetExtension(file).ToLowerInvariant();
+                            if (ext != ".otf" && ext != ".ttf") continue;
+                            string rel = file.Substring(backupDir.Length).TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Replace('\\', '/');
+                            if (rel.StartsWith("StudioFonts/", StringComparison.OrdinalIgnoreCase) ||
+                                rel.StartsWith("content/fonts/", StringComparison.OrdinalIgnoreCase))
+                                rels.Add(rel);
+                        }
                     }
+                    catch { }
                 }
-                try { Directory.Delete(backupDir, true); } catch { }
+
+                int restored = 0, verified = 0, missing = 0;
+                foreach (string relative in rels)
+                {
+                    string rel = relative.Replace('\\', '/').TrimStart('/');
+                    string source;
+                    if (!TryFindBackupCopy(studio, rel, out source))
+                    {
+                        // Arquivos novos do Studio que nunca foram substituídos não têm backup;
+                        // só avisa quando o próprio manifesto atual apontava para um original sumido.
+                        if (File.Exists(manifestPath)) missing++;
+                        continue;
+                    }
+                    bool copied;
+                    if (!RestoreTargetFile(versionDir, source, rel, out copied)) continue;
+                    if (copied) restored++; else verified++;
+                }
+
+                bool globalExists;
+                bool qFontsChanged = RestoreQFonts(studio, out globalExists);
+                try { if (Directory.Exists(backupDir)) Directory.Delete(backupDir, true); } catch { }
+
+                StringBuilder message = new StringBuilder();
+                message.Append("Fontes padrão do Roblox Studio restauradas.");
+                if (restored > 0) message.Append("\nArquivos de fonte originais recuperados: " + restored + ".");
+                else if (verified > 0) message.Append("\nArquivos de fonte verificados: " + verified + " (já estavam no padrão).");
+                else message.Append("\nNenhum arquivo de fonte precisou ser substituído.");
+                if (!globalExists) message.Append("\nGlobalSettings_13.xml não encontrado; as preferências de fonte não foram alteradas.");
+                else if (qFontsChanged) message.Append("\nPreferências de fonte (QFont) restauradas para Fira Mono.");
+                else message.Append("\nPreferências de fonte (QFont) já estavam no padrão.");
+                if (missing > 0) message.Append("\nAtenção: " + missing + " arquivo(s) do backup atual não foram encontrados; os demais originais foram restaurados.");
                 r.Ok = true;
-                r.Message = "Fontes originais do Roblox Studio restauradas (" + restored + " arquivo(s)" +
-                    (globalRestored ? " + preferências de fonte" : "") + ").";
+                r.Message = message.ToString();
             }
             catch (Exception ex)
             {
@@ -665,21 +944,27 @@ namespace StudioChroma
             return r;
         }
 
-        /// <summary>Descreve se há uma fonte personalizada aplicada pela última operação (lê o manifesto).</summary>
+        /// <summary>Descreve se há uma fonte personalizada aplicada (manifesto atual ou QFont fora do padrão).</summary>
         public static string DescribeApplied(StudioInfo studio)
         {
             try
             {
                 if (studio == null) return "";
                 string manifestPath = Path.Combine(BackupDirFor(studio), "manifest.json");
-                if (!File.Exists(manifestPath)) return "";
-                JNode m = JNode.Parse(File.ReadAllText(manifestPath, Encoding.UTF8));
-                if (m == null) return "";
-                JNode f = m.Get("Family"); JNode s = m.Get("Style");
-                if (f == null || f.Kind != JKind.String) return "";
-                return "Fonte aplicada no Studio: " + f.Str + (s != null && s.Kind == JKind.String ? " (" + s.Str + ")" : "");
+                if (File.Exists(manifestPath))
+                {
+                    JNode m = JNode.Parse(File.ReadAllText(manifestPath, Encoding.UTF8));
+                    if (m != null)
+                    {
+                        JNode f = m.Get("Family"); JNode s = m.Get("Style");
+                        if (f != null && f.Kind == JKind.String && !string.IsNullOrWhiteSpace(f.Str))
+                            return "Fonte aplicada no Studio: " + f.Str + (s != null && s.Kind == JKind.String ? " (" + s.Str + ")" : "");
+                    }
+                }
+                if (HasCustomQFonts(studio)) return "Preferências de fonte personalizadas detectadas no Studio";
             }
-            catch { return ""; }
+            catch { }
+            return "";
         }
     }
 }
