@@ -315,15 +315,14 @@ namespace StudioChroma
                     // A captura anterior é usada primeiro no fechamento; só depois
                     // substituímos o cache pelo novo estado visível da barra.
                     ReplaceBarImage(bar, Capture(barRect));
-                    bar.NextCapture = now + 0.02;
+                    bar.NextCapture = now + 0.05;
                     return;
                 }
 
-                // Mantém uma captura anterior recente para o clique no X; ela precisa
-                // existir antes de o Qt remover a aba da árvore de acessibilidade.
+                // Mantém um quadro recente da barra sempre disponível para o fechamento.
                 if (now >= bar.NextCapture)
                 {
-                    bar.NextCapture = now + 0.02;
+                    bar.NextCapture = now + 0.05;
                     ReplaceBarImage(bar, Capture(barRect));
                     if (bar.Image != null)
                     {
@@ -409,7 +408,7 @@ namespace StudioChroma
                 }
                 Start(rect, source, true, background);
                 if (_tabAnimationLogs++ < 80)
-                    ModRuntime.Log("Animações Fluidas (abas): abertura Sine InOut de '" + tab.Name + "' em " + rect.Width + "x" + rect.Height + ".");
+                    ModRuntime.Log("Animações Fluidas (abas): abertura animada de '" + tab.Name + "' em " + rect.Width + "x" + rect.Height + ".");
             }
 
             private static int[] BitmapPixels(Bitmap bitmap)
@@ -438,7 +437,7 @@ namespace StudioChroma
                     for (int i = 0; i < source.Length; i++) source[i] = background;
                     Start(rect, source, false, background);
                     if (_tabAnimationLogs++ < 80)
-                        ModRuntime.Log("Animações Fluidas (abas): fechamento Sine InOut de '" + tab.Name + "' (captura de segurança).");
+                        ModRuntime.Log("Animações Fluidas (abas): fechamento animado de '" + tab.Name + "' (captura de segurança).");
                     return;
                 }
                 BitmapData data = bar.Image.LockBits(
@@ -453,7 +452,7 @@ namespace StudioChroma
                 for (int i = 0; i < source.Length; i++) source[i] |= unchecked((int)0xFF000000);
                 Start(rect, source, false, bar.Background | unchecked((int)0xFF000000));
                 if (_tabAnimationLogs++ < 80)
-                    ModRuntime.Log("Animações Fluidas (abas): fechamento Sine InOut de '" + tab.Name + "' com captura anterior.");
+                    ModRuntime.Log("Animações Fluidas (abas): fechamento animado de '" + tab.Name + "' com captura anterior.");
             }
 
             private void Start(Rectangle rect, int[] source, bool open, int background)
@@ -481,7 +480,7 @@ namespace StudioChroma
                 _animations.Add(anim);
             }
 
-            // Sine InOut varrendo na horizontal. Abrir: esquerda para a direita.
+            // Fade InOut varrendo na horizontal. Abrir: esquerda para a direita.
             // Fechar: o inverso, a aba some da direita para a esquerda.
             private void Advance()
             {
@@ -496,9 +495,7 @@ namespace StudioChroma
                         _animations.RemoveAt(i);
                         continue;
                     }
-                    // Curva Sine InOut: acelera e desacelera suavemente, sem salto
-                    // inicial/final (equivalente a easeInOutSine).
-                    double eased = 0.5 - 0.5 * Math.Cos(Math.PI * p);
+                    double eased = p < 0.5 ? 4 * p * p * p : 1 - Math.Pow(-2 * p + 2, 3) / 2;
                     int w = anim.Rect.Width, h = anim.Rect.Height;
                     double soft = Math.Max(12.0, w * 0.22);
                     double front = anim.Open ? -soft + eased * (w + soft) : w - eased * (w + soft);
