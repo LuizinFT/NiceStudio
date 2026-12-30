@@ -53,6 +53,7 @@ namespace StudioChroma
         {
             private readonly int _pid;
             private readonly string _configPath, _markerPath;
+            private readonly AutoResetEvent _wake = new AutoResetEvent(false);
             private readonly List<TabAnimation> _animations = new List<TabAnimation>();
             private List<TabBarState> _bars = new List<TabBarState>();
             private MotionConfig _config = new MotionConfig();
@@ -72,7 +73,7 @@ namespace StudioChroma
                 _markerPath = markerPath;
             }
 
-            public void Stop() { _stop = true; }
+            public void Stop() { _stop = true; try { _wake.Set(); } catch { } }
 
             private static double Now()
             {
@@ -98,12 +99,16 @@ namespace StudioChroma
                             TranslateMessage(ref msg);
                             DispatchMessage(ref msg);
                         }
-                        // 16 ms mantém o observador responsivo sem o polling agressivo de 6 ms
-                        // que anteriormente podia sobrecarregar o provider Qt/COM.
-                        Thread.Sleep(!_config.AnimateScriptTabs ? 300 : 16);
+                        // Mantém o quadro em ~60 Hz, mas eventos UIA acordam este loop
+                        // imediatamente, para cobrir a aba assim que o Qt a cria/remove.
+                        _wake.WaitOne(!_config.AnimateScriptTabs ? 300 : (_animations.Count > 0 ? 16 : 20));
                     }
                 }
-                finally { Reset(); }
+                finally
+                {
+                    Reset();
+                    try { _wake.Dispose(); } catch { }
+                }
             }
 
             private void Reset()
@@ -130,6 +135,8 @@ namespace StudioChroma
                     _structureHandler = delegate(object sender, StructureChangedEventArgs args)
                     {
                         Interlocked.Exchange(ref _structureSignal, 1);
+                        // Interrompe a espera do loop imediatamente: nao aguarda o tick de 16 ms.
+                        try { _wake.Set(); } catch { }
                     };
                     Automation.AddStructureChangedEventHandler(_observedRoot, TreeScope.Descendants, _structureHandler);
                     Interlocked.Exchange(ref _structureSignal, 1);
